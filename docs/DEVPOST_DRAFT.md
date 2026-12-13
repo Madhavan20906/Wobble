@@ -61,7 +61,7 @@ during the event.
 Madhavan P, solo: design, signal processing, app, testing, video.
 
 ## Links
-Live app: [URL] · GitHub: [URL] · Video: [URL]
+Live app: https://madhavan20906.github.io/Wobble/ · GitHub: https://github.com/Madhavan20906/Wobble · Video: [URL]
 
 ---
 

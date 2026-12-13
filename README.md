@@ -7,7 +7,8 @@ measures its speed in RPM, and tells you in plain words whether it is healthy, u
 loose, misaligned or wearing out a bearing. You don't need to buy sensors or install anything,
 and it works offline.
 
-- **Live app:** `https://<your-github-username>.github.io/wobble/` (deployed by GitHub Actions, see *Deploy*)
+- **Live app:** https://madhavan20906.github.io/Wobble/ (deployed by GitHub Actions, see *Deploy*)
+- **Code:** https://github.com/Madhavan20906/Wobble
 - **Demo video:** _add link_
 - Built for the Silicon Valley Buildathon (Nov 8 – Dec 15, 2026). Solo project.
 
