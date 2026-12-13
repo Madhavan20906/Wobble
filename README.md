@@ -1,0 +1,181 @@
+# Wobble: a stethoscope for machines
+
+**Hold your phone next to anything that spins. Get its speed, and what's wrong with it, in 8 seconds.**
+
+Wobble is a phone web app that listens to (and, in contact mode, feels) a spinning machine,
+measures its speed in RPM, and tells you in plain words whether it is healthy, unbalanced,
+loose, misaligned or wearing out a bearing. You don't need to buy sensors or install anything,
+and it works offline.
+
+- **Live app:** `https://<your-github-username>.github.io/wobble/` (deployed by GitHub Actions, see *Deploy*)
+- **Demo video:** _add link_
+- Built for the Silicon Valley Buildathon (Nov 8 – Dec 15, 2026). Solo project.
+
+| First check | Coin on one blade | Shareable report |
+|---|---|---|
+| ![](docs/screenshots/01-first-check.png) | ![](docs/screenshots/02-coin-imbalance.png) | ![](docs/screenshots/03-report.png) |
+
+> Screenshots come from the automated browser test (`npm run e2e`), where the "microphone" plays a
+> **synthetic** fan signal. They show the app working; they are not field measurements.
+
+## Why
+
+Mechanics, fan repairers, lab assistants and small-workshop maintenance staff diagnose motors,
+fans, pumps and grinders by ear and by feel. Vibration analyzers cost more than a small workshop or
+hostel can justify, so faults are found only when something breaks. Every phone already has a
+48 kHz microphone, a camera and an accelerometer.
+
+## What it does
+
+1. **Pick the machine** (fan, motor, grinder, other; blade count for fans).
+2. **Check (8 s):** hold the phone near the machine (*Near* mode), or lay it on the machine body
+   (*Contact* mode: microphone and accelerometer record together).
+3. **Read the result:** RPM, a live spectrum with 1×, 2×…, blade-pass (BP) and mains-hum peaks
+   labelled, and a plain-language verdict with the numbers underneath.
+4. **Save a healthy baseline.** Every later check is compared to it ("1× vibration up 9 dB since
+   Monday") instead of guessing from absolute levels.
+5. **Machines:** per-machine history (speed and 1× level over time) and every past spectrum.
+6. **Test log:** ground-truth RPM from a slow-motion clip, error %, verdict right/wrong, what you
+   changed next. Summary per build (v1 → v2 → v3), CSV and Markdown export.
+7. **Motion Lens:** record 6 s of video; Wobble amplifies the invisible shake (Eulerian video
+   magnification) so you can see which part moves. Save the loop as a video.
+8. **Share report:** a PNG card (machine, RPM, verdict, spectrum vs baseline) to send to a customer.
+9. **Tamil and Hindi** verdict text.
+10. **Demo mode:** synthetic healthy / coin-loaded / loose fan for judges on a laptop (always
+    labelled SYNTHETIC), plus any real recordings you save or ship in `public/samples/`.
+
+## How it works
+
+Everything runs on the phone; there is no backend.
+
+```
+mic (48 kHz, echo cancellation / noise suppression / AGC OFF) ─► AudioWorklet ─► 8 s buffer
+   ─► Welch spectrum (Hann, 32 768-pt FFT, 50 % overlap, ≈1.46 Hz bins, dB re full-scale sine)
+   ─► noise floor (running 20th percentile)
+   ─► mains: estimate the real grid frequency from 50/100/150… Hz peaks; flag peaks within ±0.3 Hz
+   ─► harmonic comb search over the machine's speed range
+   ─► (fans) blade-pass check ─► sub-bin refinement ─► RPM (+ slip for induction motors)
+   ─► features: levels at 0.5×…10×, 2–10 kHz energy, kurtosis of the 2 kHz high-passed signal
+   ─► verdict vs baseline (floor-corrected deltas, threshold T = 6 dB, adjustable)
+accelerometer (DeviceMotion, rate measured at runtime) ─► resample to uniform grid
+   ─► x+y+z power spectra ─► same comb search ─► "confirmed by 2 sensors" if within 2 %
+```
+
+**Rotation search.** For each candidate fundamental *c* the comb score is the weighted mean
+peak-over-floor SNR of its first 16 audible harmonics (weights 0.85^(k−1)), minus the SNR found
+half- and third-way between harmonics. The weighting stops a band-limited spectrum from favouring
+a too-high candidate; the between-harmonic penalty stops 2× and 3× errors; averaging stops ½×
+errors. Peaks flagged as mains hum never count.
+
+**Fans.** A fan's sound is dominated by the blade-pass tone (B × rotation). Wobble finds the
+strongest periodicity *g*; if every B-th harmonic of *g* stands out, *g* is the rotation rate,
+otherwise *g* is blade pass and RPM = 60·g/B.
+
+**Verdict rules** (standard vibration rules of thumb, as changes against the baseline, after
+subtracting the change in noise floor so a different phone distance does not look like a fault):
+
+| Pattern | Verdict |
+|---|---|
+| 1× up ≥ T, other orders flat | Heavier on one side (imbalance) |
+| 2× up ≥ T and more than 1× | Shaft or mount misaligned |
+| ≥ 3 of 3×–10× up ≥ T, or half-orders up ≥ T | Something is loose |
+| 2–10 kHz energy up ≥ T and kurtosis up | Possible bearing wear: get it checked |
+| no baseline yet | Reading + hints, "save a baseline when it's healthy" |
+
+**Contact mode.** Android Chrome delivers motion events at roughly 60–200 Hz. Wobble measures the
+actual rate, so at 100 Hz it can see rotation up to 50 Hz (3000 RPM).
+
+**Motion Lens.** 192×144 grayscale frames → 2×2 block average + 3×3 blur → ideal temporal
+band-pass per pixel (FFT) around the target frequency → ×α → bilinear upsample → added back.
+Limit: a 30 fps camera can only show motion below 15 Hz.
+
+Code map: `src/dsp/` (FFT, spectrum, RPM, features, verdicts, accelerometer, synthetic signals),
+`src/audio/capture.ts`, `src/sensors/motion.ts`, `src/lens/magnify.ts`, `src/store/db.ts`
+(IndexedDB), `src/ui/` (screens), `src/sw-template.js` (offline service worker).
+
+## Testing
+
+### Automated (synthetic signals)
+
+```bash
+npm install
+npm test          # 22 tests: FFT, RPM on 7 synthetic machines, failure-mode A/B tests,
+                  # verdicts (imbalance, looseness, misalignment, bearing), accelerometer, slip
+npm run bench     # synthetic accuracy sweep → docs/SYNTHETIC_BENCH.md
+npm run build && npx vite-node scripts/make-wav.ts e2e-out && npm run e2e
+                  # 15 browser checks with Chromium's fake mic playing synthetic fan WAVs
+```
+
+Results at the time of writing: all unit tests pass; synthetic sweep worst error **0.37 %** over
+fans (180–2300 RPM), induction motors (720–2880 RPM) and mixer grinders (8000–20 000 RPM);
+all 15 browser checks pass (live mic path, baseline → coin → imbalance, A/B switch, report, test
+log, demo mode, Tamil, Motion Lens, offline reload, no console errors).
+
+**These are simulated signals.** They prove the algorithm does what it claims on clean inputs.
+They say nothing about real phones, rooms and machines.
+
+Two bugs the synthetic sweep caught and that were fixed while building:
+- A comb score averaged over a fixed frequency band read a 720 RPM motor as **5040 RPM** (7×),
+  because a machine whose harmonics stop early favours a too-high candidate. Fixed with
+  decaying harmonic weights over the first 16 harmonics.
+- Slow ceiling fans (180 RPM, blade pass 9 Hz) were **not found**: a running-median noise floor
+  sat on top of the densely packed harmonics. Fixed with a 20th-percentile floor and progressive
+  refinement (180 RPM error went from "not found" to under 0.4 %).
+
+### Built-in A/B switches
+
+*Settings → Analysis switches* (also on every result) turn **mains-hum rejection** and the
+**blade-pass check** off, then re-analyze the same recording. On synthetic signals: a hum-dominated
+1440 RPM motor reads **3000 RPM** with rejection off; a 1218 RPM table fan reads **3650 RPM** with
+the blade check off. Use the switches on your own recordings to show what each fix does.
+
+### Field testing: real numbers only
+
+The real test log lives in [`docs/TEST_LOG.md`](docs/TEST_LOG.md) and in the app's *Test log*
+tab (export it as Markdown and paste it there). It is empty until real runs are done: ground truth
+from slow-motion video, real machines, real users.
+
+## Deploy
+
+1. Push to `main` on GitHub.
+2. Repository *Settings → Pages → Build and deployment → Source: GitHub Actions*.
+3. The workflow in `.github/workflows/deploy.yml` runs the tests, builds and publishes to
+   `https://<user>.github.io/<repo>/` (HTTPS, which the microphone needs).
+
+Local development: `npm run dev` then open the printed URL. Phones need HTTPS for the microphone;
+use the deployed URL, or `npx vite --host` with a tunnel.
+
+## Limits
+
+- Microphone readings depend on distance and background noise, which is why verdicts compare
+  against a baseline and correct for the change in noise floor.
+- Phone microphones roll off below ~15–20 Hz; slow machines are measured through their harmonics
+  (or the blade-pass tone), not the 1× tone itself.
+- Some browsers keep voice processing on; Wobble checks `getSettings()` and warns. Chrome on
+  Android is the reference.
+- Accelerometer rate (60–200 Hz) caps contact-mode speed at half the rate.
+- Motion Lens only shows motion below half the camera frame rate.
+- Verdicts are rules of thumb, not a certified diagnosis.
+
+## Credits and reused components
+
+- **No runtime libraries.** FFT, spectrum, signal processing, IndexedDB wrapper, charts and
+  WAV encoder are written for this project.
+- Dev tools: [Vite](https://vitejs.dev), [TypeScript](https://www.typescriptlang.org),
+  [Vitest](https://vitest.dev), [Playwright](https://playwright.dev) (end-to-end test and icon rendering).
+- Method references: harmonic / subharmonic summation pitch estimation (Hermes, 1988); Eulerian
+  video magnification (Wu et al., SIGGRAPH 2012); standard vibration-analysis rules of thumb
+  (1× imbalance, 2× misalignment, harmonics/half-orders looseness, high-frequency energy and
+  kurtosis for bearings).
+- **AI assistance:** the code and documentation were written with the help of an AI coding
+  assistant (Claude Code), during the event.
+- Tamil and Hindi strings were drafted for the project; native-speaker review is recommended.
+- Icon: drawn for this project (`public/icons/icon.svg`).
+
+## Team
+
+Madhavan P, solo: design, signal processing, app, testing, video.
+
+## License
+
+MIT

@@ -1,0 +1,21 @@
+{
+  "name": "wobble",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A stethoscope for machines: phone web app that measures RPM and diagnoses imbalance, looseness and bearing wear from sound and vibration.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "bench": "vitest run tests/bench.test.ts",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}
