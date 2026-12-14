@@ -525,6 +525,11 @@ function highlightsFor(v: Verdict, f0: number, hasBase: boolean): Highlight[] {
   return out;
 }
 
+/** UI-only honesty check: a reading far from the baseline's speed is probably a different peak. */
+function disagrees(r: Reading, base: Reading | null): boolean {
+  return !!base && base.id !== r.id && r.rpm != null && base.rpm != null && base.rpm > 0 && Math.abs(r.rpm / base.rpm - 1) > 0.3;
+}
+
 function buildTag(v: Verdict, m: Machine | null, r: Reading, base: Reading | null, cap: LastCapture, vars: Record<string, string>): HTMLElement {
   const lang = getLang();
   const kind = markKind(v.key);
@@ -532,11 +537,14 @@ function buildTag(v: Verdict, m: Machine | null, r: Reading, base: Reading | nul
   return h('article', { class: `verdict grain tag-${kind}`, 'aria-labelledby': 'verdict-title' },
     h('span', { class: 'eyelet', 'aria-hidden': 'true' }),
     h('div', { class: 'tag-head' }, h('span', {}, 'Wobble'), h('span', {}, `No. ${r.id.slice(-5).toUpperCase()}`)),
-    cap.source === 'demo' ? h('span', { class: 'synth-stamp' }, 'Synthetic') : null,
-    h('div', { class: `stamp ${kind}` }, mark(kind, 30), h('span', {}, STAMP[v.key])),
+    h('div', { class: 'stamp-row' },
+      h('div', { class: `stamp ${kind}` }, mark(kind, 30), h('span', {}, STAMP[v.key])),
+      cap.source === 'demo' ? h('span', { class: 'synth-stamp' }, 'Synthetic') : null,
+    ),
     h('h2', { id: 'verdict-title' }, t(`v.${v.key}.title`, vars)),
     h('p', {}, t(`v.${v.key}.body`, vars)),
     lang !== 'en' ? h('p', { class: 'en-sub', lang: 'en' }, t(`v.${v.key}.title`, vars, 'en')) : null,
+    disagrees(r, base) ? h('p', { class: 'disagree' }, mark('fault', 16), `Speed ${Math.round(r.rpm!)} RPM is far from the baseline's ${Math.round(base!.rpm!)} RPM. It may have locked onto a different peak: check again before acting.`) : null,
     v.findings.length > 1 && !neutral ? h('p', { class: 'also' }, 'Also: ' + v.findings.slice(1).map((k) => t(`v.${k}.title`, vars)).join(' · ')) : null,
     v.key === 'no-baseline' && v.hints.length
       ? h('ul', { class: 'hints' }, ...v.hints.map((hn) => h('li', {}, t(`h.${hn.key}`, { v: hn.value.toFixed(hn.key === 'many-harmonics' ? 0 : 1) }))))

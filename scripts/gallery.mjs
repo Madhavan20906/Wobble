@@ -47,7 +47,7 @@ const scrollTo = (page, sel, block = 'start') => page.evaluate(([s, b]) => docum
 // --- light, phone ---
 {
   const { ctx, page } = await browser('light');
-  await page.fill('.new-machine input', 'Table fan');
+  await page.fill('.new-machine input', 'Synthetic fan');
   await page.click('.new-machine button[type=submit]');
   await page.waitForSelector('.nameplate');
   await page.click('button.big');
@@ -135,7 +135,7 @@ const scrollTo = (page, sel, block = 'start') => page.evaluate(([s, b]) => docum
 }
 {
   const { ctx, page } = await browser('light', 1280, 860);
-  await page.fill('.new-machine input', 'Table fan');
+  await page.fill('.new-machine input', 'Synthetic fan');
   await page.click('.new-machine button[type=submit]');
   await page.waitForSelector('.nameplate');
   await demo(page, 'Synthetic: healthy table fan');

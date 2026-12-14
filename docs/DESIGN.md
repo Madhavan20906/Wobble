@@ -143,6 +143,8 @@ a system-colour border. Modal confirmations use native `<dialog>` (focus trapped
 | Tamil/Hindi fonts via package | Committed WOFF2 subsets injected as `@font-face` on language change | No runtime dependency; never downloaded unless chosen; still precached for offline. |
 | `confirm()` / `prompt()` | Bottom sheet (`<dialog>`) | Native prompts look broken in a designed app and block automation. |
 | Desktop tab bar | Moves into the header row at ≥ 1024 px; Check becomes two columns (instrument left, numbers right) | Five tiny tabs spread across 1280 px read as unfinished. |
+| (not in brief) | Tag warns when the measured speed is > 30 % from the baseline speed | A wrong peak lock otherwise reads as a confident verdict; honesty rule. |
+| (not in brief) | History strips keep a minimum range (±4 % speed, 6 dB) | Auto-scaling turned a 1 RPM change into a full-height drop. |
 | Resize re-rendered the screen | Resize and theme change repaint canvases only | Re-rendering closed open sections and lost scroll (audit G10). |
 
 ## Files

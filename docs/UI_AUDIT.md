@@ -117,6 +117,24 @@ Tamil/Hindi at 360 px, coin-moment filmstrip).
 - Toast stayed in the accessibility tree while invisible → hidden when faded; its text goes to the
   persistent live region; boxed in forced-colours mode.
 
+**Independent review** (a separate reviewer agent scored the screenshots: direction 8, phone
+hierarchy 6, honesty 5, light/dark 7, craft 7). Acted on:
+- Check key let text show through the gap above the tab bar → the dock is opaque and sits flush on
+  the tab bar; toasts moved under the header so they never cover the stamp.
+- Logbook speed axis stretched a 1 RPM change across the strip → minimum range ±4 % (≥ 50 RPM) for
+  speed and 6 dB for vibration.
+- A reading far from the baseline speed looked confident (loose demo, 203 vs 1218 RPM) → the tag
+  now says "Speed … is far from the baseline's … RPM. It may have locked onto a different peak:
+  check again before acting." (UI only; the verdict logic is unchanged.)
+- Before → after ledger figure was a boxed KPI tile → ruled ledger band, no box.
+- Synthetic stamp collided with the Hindi verdict stamp at 360 px → both stamps share a wrapping row.
+- Gallery healthy frame used a machine name without "synthetic" → renamed "Synthetic fan".
+
+Declined, with reason: localising tab labels and secondary buttons (the product translates
+verdicts only, and Settings says so: wider translation needs native review first); moving the
+caution yellow off the active tab and the SYNTHETIC hazard band (documented roles in DESIGN.md);
+the light Check key in Night shift (it is the one primary action on that screen).
+
 ## Checks run (this session)
 
 | Check | Result |
@@ -130,7 +148,7 @@ Tamil/Hindi at 360 px, coin-moment filmstrip).
 | `prefers-reduced-motion` | no animation or transition longer than 10 ms on the result screen |
 | Forced colours, 4 colour-vision simulations | marks keep their shapes (disc / triangle / hexagon); screenshots in `checks/` |
 | Tamil and Hindi at 360 px | no horizontal overflow on any screen |
-| Bundle | JS 40.7 KB gzip (< 100), CSS 7.4 KB gzip (< 20) |
+| Bundle | JS 40.9 KB gzip (< 100), CSS 7.4 KB gzip (< 20) |
 
 Not run: a real Android or iOS device (no device attached); Lighthouse on the deployed Pages URL
 (run locally against `vite preview`). The Playwright **MCP server** was unavailable in this session;

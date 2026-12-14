@@ -390,9 +390,12 @@ export function drawHistory(c: HTMLCanvasElement, series: { name: string; points
     const tMax = Math.max(...pts.map((p) => p.at));
     let vMin = Math.min(...pts.map((p) => p.value));
     let vMax = Math.max(...pts.map((p) => p.value));
-    if (vMax - vMin < 1e-6) {
-      vMin -= 1;
-      vMax += 1;
+    // never stretch a tiny change across the whole strip: at least ±4 % (min 50) of speed, or 6 dB
+    const minSpan = s.unit === 'RPM' ? Math.max(Math.abs((vMax + vMin) / 2) * 0.08, 50) : 6;
+    if (vMax - vMin < minSpan) {
+      const mid = (vMax + vMin) / 2;
+      vMin = mid - minSpan / 2;
+      vMax = mid + minSpan / 2;
     }
     const span = vMax - vMin;
     vMin -= span * 0.18;
