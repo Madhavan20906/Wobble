@@ -25,4 +25,12 @@ function wav(samples: Float32Array, sr: number): Buffer {
 const base = { sampleRate: 48000, seconds: 20, f0: 20.3, blades: 3, oneX: 0.15, mainsAmp: 0.004, mainsHarmonics: 8, noise: 0.004 };
 writeFileSync(`${out}/synthetic-fan-healthy.wav`, wav(synthMachine({ ...base, seed: 11 }), 48000));
 writeFileSync(`${out}/synthetic-fan-coin.wav`, wav(synthMachine({ ...base, seed: 12, imbalanceDb: 12 }), 48000));
+// Quiet room: background noise only, no machine (for the "no signal" state).
+const quiet = new Float32Array(48000 * 20);
+let seed = 7;
+for (let i = 0; i < quiet.length; i++) {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  quiet[i] = ((seed / 2 ** 32) - 0.5) * 0.0006;
+}
+writeFileSync(`${out}/synthetic-room-quiet.wav`, wav(quiet, 48000));
 console.log('wrote', out);

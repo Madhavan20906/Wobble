@@ -14,7 +14,8 @@ mkdirSync(SHOTS, { recursive: true });
 const profile = resolve(OUT, 'profile');
 rmSync(profile, { recursive: true, force: true });
 
-const server = spawn('npx', ['vite', 'preview', '--port', '4317', '--strictPort'], { stdio: 'pipe' });
+// Run Vite through node directly so this works on Windows too (no npx shim).
+const server = spawn(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'preview', '--port', '4317', '--strictPort'], { stdio: 'pipe' });
 server.stderr.on('data', (d) => process.stderr.write(d));
 process.on('exit', () => server.kill());
 await new Promise((r, j) => {
