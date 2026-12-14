@@ -1,23 +1,26 @@
 import './styles.css';
-import { state, refreshMachines, onChange } from './app';
-import { setLang, t } from './i18n';
+import { state, refreshMachines, onChange, updateSettings } from './app';
+import { setLang } from './i18n';
 import { h, clear } from './ui/dom';
 import { VIEWS, currentView, type View } from './ui/nav';
-import { renderMeasure } from './ui/measure';
-import { renderMachines } from './ui/machines';
+import { renderMeasure, repaintMeasure } from './ui/measure';
+import { renderMachines, repaintMachines } from './ui/machines';
 import { renderTestLog } from './ui/testlog';
 import { renderLens, stopLens } from './ui/lens';
 import { renderSettings } from './ui/settingsView';
+import { glyph, brandMark } from './ui/glyphs';
+import { onThemeChange, resolvedTheme, setThemePref, THEME_NAMES } from './ui/theme';
 
 const main = document.getElementById('app')!;
 const nav = document.getElementById('nav')!;
+let current: View | 'kit' | null = null;
 
-function renderNav(active: View) {
+function renderNav(active: View | 'kit') {
   clear(nav);
   for (const v of VIEWS) {
     nav.append(
-      h('a', { href: `#${v.id}`, class: v.id === active ? 'on' : '', 'aria-current': v.id === active ? 'page' : null },
-        h('span', { class: 'ico', 'aria-hidden': 'true' }, v.icon),
+      h('a', { href: `#${v.id}`, 'aria-current': v.id === active ? 'page' : null },
+        h('span', { class: 'ico' }, glyph(v.icon, 22)),
         h('span', {}, v.label),
       ),
     );
@@ -25,7 +28,17 @@ function renderNav(active: View) {
 }
 
 async function route() {
+  if (import.meta.env.DEV && location.hash === '#kit') {
+    current = 'kit';
+    renderNav('kit');
+    const view = h('section', { class: 'view view-kit' });
+    clear(main).append(view);
+    (await import('./ui/kit')).renderKit(view);
+    return;
+  }
   const v = currentView();
+  const changed = v !== current;
+  current = v;
   renderNav(v);
   stopLens();
   const view = h('section', { class: `view view-${v}` });
@@ -48,24 +61,59 @@ async function route() {
       break;
   }
   document.title = `Wobble · ${VIEWS.find((x) => x.id === v)!.label}`;
+  if (changed) window.scrollTo(0, 0);
+}
+
+function repaint() {
+  if (current === 'measure') repaintMeasure();
+  if (current === 'machines') repaintMachines();
 }
 
 onChange(() => {
-  const v = currentView();
-  if (v === 'settings') void route();
+  if (currentView() === 'settings') void route();
 });
 
 window.addEventListener('hashchange', () => void route());
+let rz = 0;
 window.addEventListener('resize', () => {
-  if (currentView() === 'measure') void route();
+  cancelAnimationFrame(rz);
+  rz = requestAnimationFrame(repaint);
 });
 
+// header: brand, offline chip, theme toggle
+const brand = document.getElementById('brand')!;
+brand.prepend(brandMark(30));
+const toggle = document.getElementById('theme-toggle') as HTMLButtonElement;
+function paintToggle() {
+  const t = resolvedTheme();
+  const next = t === 'dark' ? 'light' : 'dark';
+  clear(toggle).append(glyph(t === 'dark' ? 'sun' : 'moon', 24));
+  toggle.setAttribute('aria-label', `Switch to ${THEME_NAMES[next]} (${next})`);
+  toggle.title = `Switch to ${THEME_NAMES[next]}`;
+}
+toggle.addEventListener('click', () => {
+  const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
+  updateSettings({ theme: next });
+  setThemePref(next);
+});
+onThemeChange(() => {
+  paintToggle();
+  requestAnimationFrame(repaint);
+  if (current === 'settings') void route();
+});
+const offline = document.getElementById('offline')!;
+const net = () => (offline.hidden = navigator.onLine);
+window.addEventListener('online', net);
+window.addEventListener('offline', net);
+
 async function boot() {
+  setThemePref(state.settings.theme ?? 'system');
+  paintToggle();
+  net();
   setLang(state.settings.lang);
+  document.getElementById('tagline')!.textContent = 'a stethoscope for machines';
   await refreshMachines();
   await route();
-  document.getElementById('tagline')!.textContent = 'a stethoscope for machines';
-  void t;
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

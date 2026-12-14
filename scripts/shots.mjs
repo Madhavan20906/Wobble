@@ -50,7 +50,10 @@ async function demo(page, label) {
 const settle = (page, ms = 700) => page.waitForTimeout(ms);
 async function shot(page, name, width, theme, full = true) {
   await settle(page, 450);
+  // full-page shots: let the tab bar and the check control sit in the flow instead of floating mid-page
+  const css = full ? await page.addStyleTag({ content: '.tabs{position:static!important}.check-dock{position:static!important}body{padding-bottom:0!important}' }).catch(() => null) : null;
   await page.screenshot({ path: `${OUT}/${name}--${width}-${theme}.png`, fullPage: full });
+  if (css) await css.evaluate((n) => n.remove()).catch(() => {});
   console.log('shot', name, width, theme);
 }
 
@@ -67,7 +70,7 @@ for (const theme of THEMES) {
     await page.click('button.big');
     await page.waitForTimeout(3600);
     await page.screenshot({ path: `${OUT}/03-check-recording--${width}-${theme}.png` });
-    await page.waitForFunction(() => document.querySelector('.rpm-value'), null, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector('button.big')?.classList.contains('recording') && document.querySelector('.verdict h2'), null, { timeout: 30000 });
     await settle(page, 900);
     await shot(page, '04-check-no-baseline', width, theme, false);
     await shot(page, '04b-check-no-baseline-full', width, theme);
@@ -78,14 +81,14 @@ for (const theme of THEMES) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(page, '05-check-healthy', width, theme, false);
     await demo(page, 'Synthetic: coin taped to one blade');
-    await page.waitForFunction(() => /imbalance/i.test(document.querySelector('.verdict h2')?.textContent ?? ''), null, { timeout: 15000 });
+    await page.waitForFunction(() => /imbalance/i.test(document.querySelector('.verdict:not(.leaving) h2')?.textContent ?? ''), null, { timeout: 15000 });
     await settle(page, 1200);
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(page, '06-check-imbalance', width, theme, false);
     await page.click('details.numbers summary');
     await shot(page, '06b-check-imbalance-full', width, theme);
     await demo(page, 'Synthetic: loose guard');
-    await page.waitForFunction(() => /loose/i.test(document.querySelector('.verdict h2')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => /loose/i.test(document.querySelector('.verdict:not(.leaving) h2')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
     await settle(page, 1200);
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(page, '07-check-loose', width, theme, false);
@@ -157,7 +160,7 @@ for (const theme of THEMES) {
     await ctx.close();
   }
   {
-    const { ctx, page } = await ctxFor(w, theme, { mic: false });
+    const { ctx, page } = await ctxFor(w, theme, { init: `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));` });
     await page.goto(URL + '#measure');
     await page.fill('.new-machine input', 'Hostel room fan');
     await page.click('.new-machine button[type=submit]');
@@ -183,7 +186,7 @@ for (const theme of THEMES) {
     await page.fill('.new-machine input', 'Hostel room fan');
     await page.click('.new-machine button[type=submit]');
     await page.click('button.big');
-    await page.waitForFunction(() => document.querySelector('.rpm-value'), null, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector('button.big')?.classList.contains('recording') && document.querySelector('.verdict h2'), null, { timeout: 30000 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(page, '23-voice-processing-warning', w, theme, false);
     await ctx.close();

@@ -13,11 +13,6 @@
     "e2e": "node scripts/e2e.mjs"
   },
   "devDependencies": {
-    "@fontsource/big-shoulders-display": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
-    "@fontsource/ibm-plex-sans": "^5.3.1",
-    "@fontsource/noto-sans-devanagari": "^5.3.2",
-    "@fontsource/noto-sans-tamil": "^5.3.1",
     "@types/node": "^22.20.8",
     "typescript": "^5.6.3",
     "vite": "^6.0.3",

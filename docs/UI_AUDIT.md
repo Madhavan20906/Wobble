@@ -83,3 +83,61 @@ right-aligned controls; no theme setting.
 
 Plain-language verdicts, the order table, the A/B switches, the honest "SYNTHETIC" labelling,
 offline-first, no runtime libraries, the tiny bundle (29 KB gzip).
+
+---
+
+# Resolution (Phase 1–5, after the redesign)
+
+Every finding above was addressed by the "Workshop instrument" rebuild (see `docs/DESIGN.md`).
+Evidence: `docs/ui-review/` (matrix 390 / 768 / 1280 × Shop floor / Night shift, plus special
+states) and `docs/ui-review/checks/` (keyboard, reduced motion, forced colours, colour-blindness,
+Tamil/Hindi at 360 px, coin-moment filmstrip).
+
+## Critique loops
+
+**Loop 1** (390 px, Shop floor), found and fixed:
+- Empty readout showed "—" as a grey bar with "RPM" pushed right → the number row is hidden until a
+  reading exists; the dial at rest plus "No reading" carries the state.
+- Job card callouts overlapped when several orders rose → callouts sorted by rise, placed on two
+  rows, never overlapping.
+- Nameplate spec truncated with an ellipsis ("BASELINE …") → wraps.
+- Ledger numbers wrapped ("83.3 / %") → numeric cells never wrap; summary headers shortened.
+- At 390 × 844 the verdict started below the Check key → smaller dial and numeral on ≤ 480 px,
+  mode hint hidden once a result exists.
+
+**Loop 2** (full matrix, both modes, desktop), found and fixed:
+- Desktop Check stacked the tag far below the fold → two columns: instrument and actions left;
+  tag, spectrum and numbers right.
+- Action buttons squeezed into a phantom 3-column grid from 720 px ("Save as healthy baseline" on
+  three lines) → one 2-column grid at every width, columns allowed to shrink.
+- Tamil at 360 px overflowed by 5 px (a long word set the grid's minimum) → fixed with the same rule.
+- Logbook baseline row used a colour fade (gradient, banned) → solid surface + caution-yellow edge.
+- Saving a baseline left the nameplate saying "No baseline yet" → nameplate refreshes on save.
+- Settings inputs ran the full 1100 px width on tablets → capped at 560 px.
+- Toast stayed in the accessibility tree while invisible → hidden when faded; its text goes to the
+  persistent live region; boxed in forced-colours mode.
+
+## Checks run (this session)
+
+| Check | Result |
+|---|---|
+| `npm test` (unit, DSP untouched) | 22 / 22 pass |
+| `npm run e2e` (fake mic, synthetic WAVs) | 15 / 15 pass, no console errors, offline load OK |
+| axe-core 4 (Playwright), 7 screens × 2 modes (`scripts/audit.mjs`) | 0 violations of any impact |
+| Third-party requests (same script) | none |
+| Lighthouse 13.8 mobile (simulated throttling) | Performance 99, Accessibility 100, Best practices 100; LCP 2.0 s, CLS 0.006, TBT 90 ms |
+| Keyboard walkthrough (`scripts/a11y-checks.mjs`) | skip link first; every one of 58 stops shows a ring; reaches Check key and tabs |
+| `prefers-reduced-motion` | no animation or transition longer than 10 ms on the result screen |
+| Forced colours, 4 colour-vision simulations | marks keep their shapes (disc / triangle / hexagon); screenshots in `checks/` |
+| Tamil and Hindi at 360 px | no horizontal overflow on any screen |
+| Bundle | JS 40.7 KB gzip (< 100), CSS 7.4 KB gzip (< 20) |
+
+Not run: a real Android or iOS device (no device attached); Lighthouse on the deployed Pages URL
+(run locally against `vite preview`). The Playwright **MCP server** was unavailable in this session;
+all browser work used the Playwright npm package through the scripts above.
+
+## Still open
+
+- The loose-guard demo reads 203 RPM (the DSP picks a subharmonic for that synthetic signal). This is
+  analysis behaviour, out of scope for a UI change (`src/dsp/*` untouched); the UI shows it honestly.
+- Tamil and Hindi strings added in the redesign are marked for native-speaker review in `src/i18n.ts`.

@@ -30,10 +30,25 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** Preload the two faces above the fold (display numerals + body), by their hashed build names. */
+function preloadFonts(): Plugin {
+  return {
+    name: 'wobble-preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter((f) => /(big-shoulders-display-latin-800|ibm-plex-sans-latin-400)-normal-.*\.woff2$/.test(f));
+        return files.map((f) => ({ tag: 'link', attrs: { rel: 'preload', href: `./${f}`, as: 'font', type: 'font/woff2', crossorigin: '' }, injectTo: 'head' as const }));
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  plugins: [serviceWorker()],
+  plugins: [serviceWorker(), preloadFonts()],
   build: { target: 'es2020', sourcemap: true },
   test: { environment: 'node' },
 } as never);

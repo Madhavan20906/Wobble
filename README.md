@@ -171,7 +171,13 @@ use the deployed URL, or `npx vite --host` with a tunnel.
 - **AI assistance:** the code and documentation were written with the help of an AI coding
   assistant (Claude Code), during the event.
 - Tamil and Hindi strings were drafted for the project; native-speaker review is recommended.
-- Icon: drawn for this project (`public/icons/icon.svg`).
+- Icon and all interface glyphs: drawn for this project (`public/icons/icon.svg`, `src/ui/glyphs.ts`).
+- Fonts (SIL Open Font License 1.1, self-hosted, licences in `src/assets/fonts/`):
+  [Big Shoulders Display](https://fonts.google.com/specimen/Big+Shoulders+Display),
+  [IBM Plex Sans and Mono](https://github.com/IBM/plex),
+  [Noto Sans Tamil and Devanagari](https://notofonts.github.io/).
+- Visual design ("Workshop instrument": tachometer, inspection tag, job card, logbook): see
+  [docs/DESIGN.md](docs/DESIGN.md); gallery images in `docs/gallery/`.
 
 ## Team
 

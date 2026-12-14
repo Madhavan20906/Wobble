@@ -1,21 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b1014" />
+    <meta name="theme-color" content="#F1EEE6" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Wobble: hold your phone next to anything that spins and get its speed and what is wrong with it. Runs offline, no sensors to buy." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Wobble</title>
+    <script>
+      // Set the theme before first paint so there is no flash.
+      try {
+        var p = (JSON.parse(localStorage.getItem('wobble.settings') || '{}').theme) || 'system';
+        var d = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = d ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
   </head>
   <body>
+    <a class="sr-only" href="#app">Skip to content</a>
     <header class="top">
-      <div class="brand"><img src="./icons/icon.svg" alt="" width="28" height="28" /><strong>Wobble</strong> <span id="tagline" class="tag"></span></div>
+      <a class="brand" href="#measure" id="brand"><strong>Wobble</strong> <span id="tagline" class="tag"></span></a>
+      <div class="top-tools">
+        <span class="offline-chip" id="offline" hidden>Offline · works fine</span>
+        <button class="icon-btn" id="theme-toggle" type="button"></button>
+      </div>
     </header>
-    <main id="app"></main>
+    <main id="app" tabindex="-1"></main>
     <nav id="nav" class="tabs" aria-label="Main"></nav>
     <noscript>Wobble needs JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>

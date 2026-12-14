@@ -2,6 +2,8 @@
 // Tamil and Hindi were drafted for Wobble; have a native speaker check them
 // before showing them to users (see README).
 
+import { loadScriptFont } from './fonts';
+
 export type Lang = 'en' | 'ta' | 'hi';
 export const LANGS: { id: Lang; label: string }[] = [
   { id: 'en', label: 'English' },
@@ -41,10 +43,22 @@ const en: Dict = {
   'ui.moveCloser': 'Too quiet: move closer',
   'ui.signalOk': 'Signal OK',
   'ui.twoSensors': 'Confirmed by 2 sensors',
-  'ui.near': 'Near (mic)',
-  'ui.contact': 'Contact (phone on machine)',
+  'ui.near': 'Near',
+  'ui.contact': 'On the machine',
   'ui.machine': 'Machine',
   'ui.vsBaseline': 'vs baseline',
+  'ui.stop': 'Stop',
+  'ui.ready': 'Ready. Pick the machine, then check.',
+  'ui.listening': 'Listening',
+  'ui.analysing': 'Analysing…',
+  'ui.inputLevel': 'Input',
+  'ui.clearSignal': 'Clear signal',
+  'ui.weakSignal': 'Weak signal: hold closer and check again',
+  'ui.vsBaselineOf': 'baseline of {d}',
+  'ui.noBaselineYet': 'no baseline yet',
+  'ui.numbers': 'Numbers behind the verdict',
+  'ui.checked': 'Checked',
+  'ui.against': 'Compared with',
 };
 
 const ta: Dict = {
@@ -77,10 +91,23 @@ const ta: Dict = {
   'ui.moveCloser': 'சத்தம் குறைவு: அருகில் கொண்டு வாருங்கள்',
   'ui.signalOk': 'சிக்னல் சரி',
   'ui.twoSensors': '2 சென்சார்கள் உறுதிப்படுத்தின',
-  'ui.near': 'அருகில் (மைக்)',
-  'ui.contact': 'தொடுதல் (இயந்திரத்தின் மேல் போன்)',
+  'ui.near': 'அருகில்',
+  'ui.contact': 'இயந்திரத்தின் மேல்' /* NEW: review */,
   'ui.machine': 'இயந்திரம்',
   'ui.vsBaseline': 'அடிப்படையுடன் ஒப்பீடு',
+  // NEW (Dec 2026 redesign): needs native-speaker review
+  'ui.stop': 'நிறுத்து',
+  'ui.ready': 'தயார். இயந்திரத்தைத் தேர்ந்தெடுத்து சோதிக்கவும்.',
+  'ui.listening': 'கேட்கிறது',
+  'ui.analysing': 'பகுப்பாய்வு…',
+  'ui.inputLevel': 'ஒலி அளவு',
+  'ui.clearSignal': 'தெளிவான சிக்னல்',
+  'ui.weakSignal': 'சிக்னல் பலவீனம்: அருகில் வைத்து மீண்டும் சோதிக்கவும்',
+  'ui.vsBaselineOf': '{d} அடிப்படை',
+  'ui.noBaselineYet': 'இன்னும் அடிப்படை இல்லை',
+  'ui.numbers': 'முடிவின் பின்னால் உள்ள எண்கள்',
+  'ui.checked': 'சோதித்தது',
+  'ui.against': 'ஒப்பிட்டது',
 };
 
 const hi: Dict = {
@@ -113,10 +140,23 @@ const hi: Dict = {
   'ui.moveCloser': 'आवाज़ कम है: पास लाएँ',
   'ui.signalOk': 'सिग्नल ठीक',
   'ui.twoSensors': '2 सेंसर ने पुष्टि की',
-  'ui.near': 'पास (माइक)',
-  'ui.contact': 'कॉन्टैक्ट (फ़ोन मशीन पर)',
+  'ui.near': 'पास',
+  'ui.contact': 'मशीन पर' /* NEW: review */,
   'ui.machine': 'मशीन',
   'ui.vsBaseline': 'बेसलाइन से तुलना',
+  // NEW (Dec 2026 redesign): needs native-speaker review
+  'ui.stop': 'रोकें',
+  'ui.ready': 'तैयार। मशीन चुनें, फिर जाँचें।',
+  'ui.listening': 'सुन रहा है',
+  'ui.analysing': 'विश्लेषण हो रहा है…',
+  'ui.inputLevel': 'आवाज़',
+  'ui.clearSignal': 'साफ़ सिग्नल',
+  'ui.weakSignal': 'सिग्नल कमज़ोर: पास लाकर फिर जाँचें',
+  'ui.vsBaselineOf': '{d} की बेसलाइन',
+  'ui.noBaselineYet': 'अभी बेसलाइन नहीं',
+  'ui.numbers': 'नतीजे के पीछे के आंकड़े',
+  'ui.checked': 'जाँचा',
+  'ui.against': 'तुलना',
 };
 
 const DICTS: Record<Lang, Dict> = { en, ta, hi };
@@ -124,6 +164,7 @@ const DICTS: Record<Lang, Dict> = { en, ta, hi };
 let current: Lang = 'en';
 export function setLang(l: Lang) {
   current = l;
+  loadScriptFont(l);
   document.documentElement.lang = l;
 }
 export function getLang(): Lang {

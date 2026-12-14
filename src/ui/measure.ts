@@ -1,7 +1,7 @@
 import { state, currentMachine, createMachine, refreshMachines, updateSettings, baselineFor, emitChange, type LastCapture } from '../app';
 import { analyze, compactSpectrum, plotMaxHz, type MachineInfo } from '../dsp/analyze';
 import { quickSpectrum, type Spectrum } from '../dsp/spectrum';
-import { diagnose, type Verdict } from '../dsp/verdict';
+import { diagnose, type Verdict, type VerdictKey } from '../dsp/verdict';
 import { MACHINE_TYPES, type MachineType } from '../dsp/machines';
 import { synthMachine } from '../dsp/synth';
 import { ORDERS } from '../dsp/features';
@@ -9,66 +9,143 @@ import { decodeFile, encodeWav, micSupported, recordMic } from '../audio/capture
 import { motionSupported, requestMotionPermission, startMotion } from '../sensors/motion';
 import { all, put, uid, get, type AudioSample, type Machine, type Reading } from '../store/db';
 import { t, getLang } from '../i18n';
-import { h, clear, appendAll, toast, fmtDb } from './dom';
-import { drawSpectrum, labelsFor, type PlotData } from './plot';
-import { renderReport, shareOrDownload, download } from './report';
+import { h, clear, appendAll, toast, fmtDb, fmtDate, announce, sheet, buzz, tween } from './dom';
+import { drawSpectrum, labelsFor, type Highlight, type PlotData, type PlotLabel } from './plot';
+import { renderReport, shareOrDownload, download, printJobCard } from './report';
 import { prefillTestLog } from './testlog';
 import { go } from './nav';
+import { Tacho } from './tacho';
+import { glyph, mark, markKind } from './glyphs';
 
 let root: HTMLElement;
 let canvas: HTMLCanvasElement;
-let resultEl: HTMLElement;
-let statusEl: HTMLElement;
-let progressEl: HTMLElement;
+let tacho: Tacho;
+let readoutEl: HTMLElement;
+let rpmValueEl: HTMLElement;
+let qualityEl: HTMLElement;
+let levelEl: HTMLElement;
+let tagSlot: HTMLElement;
+let actionsEl: HTMLElement;
+let numbersEl: HTMLElement;
+let noticeEl: HTMLElement;
+let synthEl: HTMLElement;
 let checkBtn: HTMLButtonElement;
-let machineRow: HTMLElement;
 let demoList: HTMLElement;
+let demoDetails: HTMLDetailsElement;
+let legendEl: HTMLElement;
+let npSlot: HTMLElement;
 let mode: 'mic' | 'contact' = 'mic';
 let zoom: number | null = null; // null = auto
 let abort: AbortController | null = null;
-let lastPlot: { data: PlotData | null; source?: Spectrum | null; maxHz: number; baseline: PlotData | null; labels: ReturnType<typeof labelsFor> } = {
-  data: null,
-  maxHz: 1000,
-  baseline: null,
-  labels: [],
+let numbersOpen = false;
+let shown: { key: VerdictKey; machineId: string; baselineId: string | null; readingId: string } | null = null;
+let lastPlot: {
+  data: PlotData | null;
+  source?: Spectrum | null;
+  maxHz: number;
+  baseline: PlotData | null;
+  labels: PlotLabel[];
+  highlights: Highlight[];
+  ruler: number;
+  hl: number;
+  hint?: string;
+} = { data: null, maxHz: 1000, baseline: null, labels: [], highlights: [], ruler: 1, hl: 1 };
+
+export const STAMP: Record<VerdictKey, string> = {
+  healthy: 'Healthy',
+  imbalance: 'Imbalance',
+  looseness: 'Loose',
+  misalignment: 'Misaligned',
+  bearing: 'Bearing: check',
+  'no-baseline': 'No baseline',
+  'no-signal': 'No signal',
 };
+
+const TYPE_LABEL: Record<MachineType, string> = { fan: 'Fan', motor: 'Motor', grinder: 'Mixer grinder', other: 'Other' };
 
 export function machineInfo(m: Machine | null): MachineInfo {
   return m ? { type: m.type, blades: m.blades } : { type: 'other' };
 }
 
+export function machineSpec(m: Machine): string {
+  return `${TYPE_LABEL[m.type]}${m.blades ? ` · ${m.blades} blades` : ''}`;
+}
+
 function redrawPlot() {
+  if (!canvas?.isConnected) return;
   const maxHz = zoom ?? lastPlot.maxHz;
-  // Re-sample the full-resolution spectrum for the visible range when we have it.
   const data = lastPlot.source ? compactSpectrum(lastPlot.source, maxHz, 1200) : lastPlot.data;
   drawSpectrum(canvas, data, {
-    maxHz: zoom ?? lastPlot.maxHz,
+    maxHz,
     labels: lastPlot.labels,
     baseline: lastPlot.baseline,
-    title: lastPlot.baseline ? 'teal now · orange baseline' : undefined,
+    highlights: lastPlot.highlights,
+    ruler: lastPlot.ruler,
+    hlProgress: lastPlot.hl,
+    rulerHint: lastPlot.hint ?? 'the speed ruler appears when a rotation is found',
   });
+}
+
+/** Called on resize and theme change: repaint only, never rebuild the screen. */
+export function repaintMeasure(): void {
+  redrawPlot();
+}
+
+function legendItem(kind: 'now' | 'base' | 'rise', text: string) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('width', '22');
+  s.setAttribute('height', '10');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML =
+    kind === 'now'
+      ? '<path d="M1 5h20" stroke="currentColor" stroke-width="2"/>'
+      : kind === 'base'
+        ? '<path d="M1 5h20" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/>'
+        : '<rect x="6" y="0" width="10" height="10" fill="var(--hl-band)"/>';
+  return h('li', {}, s, text);
+}
+
+function updateLegend() {
+  clear(legendEl);
+  legendEl.append(legendItem('now', lastPlot.data || lastPlot.source ? 'now' : 'live'));
+  if (lastPlot.baseline) legendEl.append(legendItem('base', 'baseline'));
+  if (lastPlot.highlights.length) legendEl.append(legendItem('rise', `rise ≥ ${state.settings.threshold} dB`));
 }
 
 export function renderMeasure(el: HTMLElement): void {
   root = el;
   clear(root);
-  machineRow = h('div', { class: 'row machine-row' });
-  canvas = h('canvas', { class: 'spectrum', 'aria-label': 'Spectrum plot' });
-  statusEl = h('div', { class: 'status', 'aria-live': 'polite' });
-  progressEl = h('div', { class: 'progress' }, h('div', { class: 'bar' }));
-  resultEl = h('div', { class: 'result' });
+  const m = currentMachine();
+  canvas = h('canvas', { class: 'spectrum', role: 'img', 'aria-label': 'Spectrum plot. The same numbers are in the table under “Numbers behind the verdict”.' });
+  tacho = new Tacho(m?.type ?? 'fan');
+  rpmValueEl = h('span', { class: 'rpm-num' }, '----');
+  qualityEl = h('div', { class: 'quality' }, t('ui.ready'));
+  levelEl = h('div', { class: 'level', hidden: true },
+    h('span', {}, t('ui.inputLevel')),
+    h('span', { class: 'bar' }, h('span', { class: 'fill' })),
+    h('span', { class: 'msg' }, ''),
+  );
+  readoutEl = h('section', { class: 'readout none', 'aria-label': 'Speed readout' }, tacho.el, h('div', { class: 'rpm' }, rpmValueEl, h('span', { class: 'rpm-unit' }, t('ui.rpm'))), qualityEl, levelEl);
+  tagSlot = h('div', { class: 'tag-slot' });
+  actionsEl = h('div', { class: 'actions-slot' });
+  numbersEl = h('div', { class: 'numbers-slot' });
+  noticeEl = h('div', { class: 'notice-slot' });
+  npSlot = h('div', { class: 'np-slot' });
+  synthEl = h('div', { class: 'synthetic', hidden: true });
   demoList = h('div', { class: 'demo-list' });
-  checkBtn = h('button', { class: 'big', onclick: () => void runCheck() }, t('ui.check', { s: state.settings.seconds }));
+  legendEl = h('ul', { class: 'legend' });
+  checkBtn = h('button', { class: 'big', onclick: () => void runCheck() }) as HTMLButtonElement;
+  setCheckLabel();
 
   const modeRow = h(
     'div',
-    { class: 'seg', role: 'radiogroup' },
-    h('button', { class: mode === 'mic' ? 'on' : '', onclick: () => setMode('mic') }, t('ui.near')),
-    h('button', { class: mode === 'contact' ? 'on' : '', onclick: () => setMode('contact') }, t('ui.contact')),
+    { class: 'seg', role: 'radiogroup', 'aria-label': 'How to hold the phone' },
+    h('button', { role: 'radio', 'aria-checked': String(mode === 'mic'), onclick: () => setMode('mic') }, glyph('mic', 20), t('ui.near')),
+    h('button', { role: 'radio', 'aria-checked': String(mode === 'contact'), onclick: () => setMode('contact') }, glyph('contact', 20), t('ui.contact')),
   );
   const zoomRow = h(
     'div',
-    { class: 'chips' },
+    { class: 'chips', role: 'group', 'aria-label': 'Spectrum range' },
     ...([
       ['Auto', null],
       ['0–200 Hz', 200],
@@ -77,11 +154,12 @@ export function renderMeasure(el: HTMLElement): void {
       ['0–12 kHz', 12000],
     ] as [string, number | null][]).map(([label, v]) =>
       h('button', {
-        class: `chip ${zoom === v ? 'on' : ''}`,
+        class: 'chip',
+        'aria-pressed': String(zoom === v),
         onclick: (e: Event) => {
           zoom = v;
-          (e.target as HTMLElement).parentElement!.querySelectorAll('.chip').forEach((c) => c.classList.remove('on'));
-          (e.target as HTMLElement).classList.add('on');
+          (e.currentTarget as HTMLElement).parentElement!.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+          (e.currentTarget as HTMLElement).setAttribute('aria-pressed', 'true');
           redrawPlot();
         },
       }, label),
@@ -91,7 +169,7 @@ export function renderMeasure(el: HTMLElement): void {
   const fileInput = h('input', {
     type: 'file',
     accept: 'audio/*,.wav,.m4a,.mp3,.ogg,.webm',
-    style: { display: 'none' },
+    hidden: true,
     onchange: async (e: Event) => {
       const f = (e.target as HTMLInputElement).files?.[0];
       if (!f) return;
@@ -105,38 +183,75 @@ export function renderMeasure(el: HTMLElement): void {
     },
   }) as HTMLInputElement;
 
-  appendAll(root,
-    machineRow,
-    modeRow,
-    h('p', { class: 'hint', id: 'mode-hint' }),
-    checkBtn,
-    progressEl,
-    statusEl,
+  demoDetails = h(
+    'details',
+    { class: 'demo' },
+    h('summary', {}, 'Demo mode and audio files', h('span', { class: 'sum-sub' }, 'synthetic')),
+    h('p', { class: 'hint' }, 'For a laptop with no machine nearby. Synthetic samples come from a physics model and are always labelled SYNTHETIC; recorded samples are real recordings you saved.'),
+    h('div', { class: 'demo-grid' },
+      h('button', { onclick: () => void runSynthDemo('healthy') }, glyph('play', 18), 'Synthetic: healthy table fan'),
+      h('button', { onclick: () => void runSynthDemo('coin') }, glyph('play', 18), 'Synthetic: coin taped to one blade'),
+      h('button', { onclick: () => void runSynthDemo('loose') }, glyph('play', 18), 'Synthetic: loose guard'),
+      h('button', { onclick: () => fileInput.click() }, glyph('file', 18), 'Analyze an audio file…'),
+      fileInput,
+    ),
+    h('h4', {}, 'Recorded samples'),
+    demoList,
+  ) as HTMLDetailsElement;
+
+  const plate = h('section', { class: 'plate', 'aria-labelledby': 'plate-title' },
+    h('div', { class: 'plate-head' }, h('h3', { id: 'plate-title' }, 'Spectrum'), legendEl),
     canvas,
     zoomRow,
-    resultEl,
-    h(
-      'details',
-      { class: 'card demo' },
-      h('summary', {}, 'Demo mode and audio files'),
-      h('p', { class: 'hint' }, 'For judges on a laptop with no machine nearby. Synthetic samples are generated by a physics model and labelled as such; recorded samples are real recordings you saved.'),
-      h('div', { class: 'row wrap' },
-        h('button', { onclick: () => void runSynthDemo('healthy') }, 'Synthetic: healthy table fan'),
-        h('button', { onclick: () => void runSynthDemo('coin') }, 'Synthetic: coin taped to one blade'),
-        h('button', { onclick: () => void runSynthDemo('loose') }, 'Synthetic: loose guard'),
-        h('button', { onclick: () => fileInput.click() }, 'Analyze an audio file…'),
-        fileInput,
-      ),
-      h('h4', {}, 'Recorded samples'),
-      demoList,
-    ),
   );
-  updateModeHint();
-  renderMachineRow();
+
+  npSlot.append(m ? nameplateSelect(m) : newMachineForm());
+  appendAll(root,
+    h('h1', { class: 'sr-only' }, 'Check a machine'),
+    h('div', { class: 'col-a' },
+      npSlot,
+      modeRow,
+      h('p', { class: 'hint mode-hint' }, modeHint()),
+      synthEl,
+      noticeEl,
+      readoutEl,
+      actionsEl,
+      h('div', { class: 'check-dock' }, checkBtn),
+    ),
+    h('div', { class: 'col-b' }, tagSlot, plate, numbersEl),
+    demoDetails,
+  );
   void renderDemoList();
-  if (state.analysis && state.last) void showResult();
-  else redrawPlot();
-  if (!micSupported()) statusEl.textContent = 'This browser cannot record raw audio. Use Chrome on Android, or Safari 14.5+ on iPhone, over HTTPS.';
+  updateLegend();
+  if (!micSupported()) {
+    showNotice('unsupported');
+    checkBtn.disabled = true;
+  }
+  if (state.analysis && state.last && state.reading && (!m || state.reading.machineId === m.id)) void showResult(false);
+  else {
+    lastPlot = { data: null, maxHz: 1000, baseline: null, labels: [], highlights: [], ruler: 1, hl: 1 };
+    requestAnimationFrame(redrawPlot);
+  }
+}
+
+function setCheckLabel(left?: number) {
+  clear(checkBtn);
+  const secs = state.settings.seconds;
+  if (abort) {
+    checkBtn.append(h('span', {}, t('ui.stop')), h('span', { class: 'sub' }, left != null ? `${Math.max(0, left).toFixed(0)} s left` : ''), h('span', { class: 'progress' }));
+    checkBtn.setAttribute('aria-label', `${t('ui.stop')}. ${t('ui.checking')}`);
+  } else {
+    checkBtn.append(glyph('mic', 26), h('span', {}, t('ui.check', { s: secs })));
+    checkBtn.removeAttribute('aria-label');
+  }
+}
+
+function modeHint(): string {
+  return mode === 'mic'
+    ? 'Hold the phone 10–30 cm away, microphone towards the machine, and keep still.'
+    : motionSupported()
+      ? 'Lay the phone flat on the machine body (motor housing, fan base). Microphone and motion sensor record together.'
+      : 'This device gives no motion sensor access, so contact mode uses the microphone only.';
 }
 
 function setMode(m: 'mic' | 'contact') {
@@ -144,76 +259,78 @@ function setMode(m: 'mic' | 'contact') {
   renderMeasure(root);
 }
 
-function updateModeHint() {
-  const el = root.querySelector('#mode-hint')!;
-  el.textContent =
-    mode === 'mic'
-      ? 'Hold the phone 10–30 cm from the machine, microphone towards it, and keep still.'
-      : motionSupported()
-        ? 'Lay the phone flat on the machine body (motor housing, fan base). Microphone and accelerometer record together.'
-        : 'This device has no motion sensor access; contact mode will use the microphone only.';
-}
-
-function renderMachineRow() {
-  clear(machineRow);
-  const m = currentMachine();
+function nameplateSelect(m: Machine): HTMLElement {
   const sel = h(
     'select',
     {
-      'aria-label': t('ui.machine'),
+      'aria-label': `${t('ui.machine')}: ${m.name}. Change machine`,
       onchange: (e: Event) => {
         const v = (e.target as HTMLSelectElement).value;
         if (v === '__new') {
-          showNewMachine();
+          clear(npSlot).append(newMachineForm(true));
           return;
         }
         updateSettings({ lastMachineId: v });
         state.analysis = null;
+        shown = null;
         renderMeasure(root);
       },
     },
-    ...state.machines.map((x) => h('option', { value: x.id, selected: m?.id === x.id }, `${x.name} (${x.type}${x.blades ? `, ${x.blades} blades` : ''})`)),
+    ...state.machines.map((x) => h('option', { value: x.id, selected: m.id === x.id }, `${x.name} (${machineSpec(x)})`)),
     h('option', { value: '__new' }, '+ New machine…'),
   );
-  machineRow.append(h('label', { class: 'lbl' }, t('ui.machine')), sel);
-  if (!state.machines.length) showNewMachine();
+  return h('div', { class: 'nameplate-select machine-row' },
+    h('div', { class: 'nameplate', 'aria-hidden': 'true' },
+      h('div', { class: 'np-body' },
+        h('div', { class: 'np-name' }, m.name),
+        h('div', { class: 'np-spec' }, `${machineSpec(m)} · ${m.baselineId ? 'baseline saved' : 'no baseline yet'}`),
+      ),
+      h('span', { class: 'np-change' }, 'Change'),
+    ),
+    sel,
+  );
 }
 
-function showNewMachine() {
-  clear(machineRow);
-  const name = h('input', { placeholder: 'e.g. Hostel room fan', value: '' }) as HTMLInputElement;
-  const type = h('select', {}, ...MACHINE_TYPES.map((x) => h('option', { value: x }, x))) as HTMLSelectElement;
+function newMachineForm(cancellable = false): HTMLElement {
+  const name = h('input', { placeholder: 'e.g. Hostel room fan', value: '', autocomplete: 'off' }) as HTMLInputElement;
+  const type = h('select', {}, ...MACHINE_TYPES.map((x) => h('option', { value: x }, TYPE_LABEL[x]))) as HTMLSelectElement;
   const blades = h('input', { type: 'number', min: '2', max: '12', value: '3', inputmode: 'numeric' }) as HTMLInputElement;
-  const bladeWrap = h('label', { class: 'inline' }, 'Blades ', blades);
-  type.onchange = () => (bladeWrap.style.display = type.value === 'fan' ? '' : 'none');
-  const form = h(
+  const bladeWrap = h('label', {}, 'Blades', blades);
+  type.onchange = () => (bladeWrap.hidden = type.value !== 'fan');
+  return h(
     'form',
     {
-      class: 'card new-machine',
+      class: 'new-machine form-card',
       onsubmit: async (e: Event) => {
         e.preventDefault();
         const tp = type.value as MachineType;
         await createMachine({
-          name: name.value.trim() || `My ${tp}`,
+          name: name.value.trim() || `My ${TYPE_LABEL[tp].toLowerCase()}`,
           type: tp,
           blades: tp === 'fan' ? Math.max(2, Math.min(12, parseInt(blades.value) || 3)) : undefined,
         });
         state.analysis = null;
+        shown = null;
         renderMeasure(root);
         emitChange();
       },
     },
-    h('h3', {}, 'New machine'),
-    h('label', {}, 'Name ', name),
-    h('label', {}, 'Type ', type),
-    bladeWrap,
-    h('p', { class: 'hint' }, 'Blade count lets Wobble tell the blade-pass tone from the rotation speed.'),
+    h('h2', {}, 'Name this machine'),
+    h('p', { class: 'hint' }, 'Each machine keeps its own healthy baseline and logbook.'),
+    h('div', { class: 'grid2' },
+      h('label', {}, 'Name', name),
+      h('label', {}, 'Type', type),
+      bladeWrap,
+    ),
+    h('p', { class: 'hint' }, 'The blade count lets Wobble tell the blade-pass tone from the rotation speed.'),
     h('div', { class: 'row' },
-      h('button', { type: 'submit', class: 'primary' }, 'Create'),
-      state.machines.length ? h('button', { type: 'button', onclick: () => renderMachineRow() }, 'Cancel') : null,
+      h('button', { type: 'submit', class: 'primary' }, glyph('plus', 20), 'Add machine'),
+      cancellable ? h('button', { type: 'button', onclick: () => renderMeasure(root) }, 'Cancel') : null,
+      !state.machines.length
+        ? h('button', { type: 'button', class: 'quiet', onclick: () => { demoDetails.open = true; demoDetails.scrollIntoView({ block: 'start' }); } }, 'No machine nearby? Try the demo')
+        : null,
     ),
   );
-  machineRow.append(form);
 }
 
 async function ensureMachine(): Promise<Machine> {
@@ -222,12 +339,45 @@ async function ensureMachine(): Promise<Machine> {
   return m;
 }
 
+type NoticeKind = 'unsupported' | 'denied' | 'error' | 'voice';
+
+function showNotice(kind: NoticeKind, detail = '') {
+  clear(noticeEl);
+  const hex = mark('none', 28);
+  const n: Record<NoticeKind, [string, string]> = {
+    unsupported: ['This browser can’t record raw sound', 'Use Chrome on Android, or Safari 14.5+ on iPhone, over HTTPS. You can still run the synthetic demo or analyze an audio file.'],
+    denied: ['Microphone is blocked', 'Wobble needs the microphone to listen. Allow it for this site (the lock icon in the address bar → Microphone → Allow), then try again.'],
+    error: ['Could not record', detail],
+    voice: ['Voice processing is still on', `Your browser kept ${detail} on. It can erase steady machine tones, so readings may be flat or erratic. Chrome on Android leaves it off.`],
+  };
+  const [title, body] = n[kind];
+  noticeEl.append(
+    h('div', { class: `notice${kind === 'voice' ? ' warn' : ''}`, role: kind === 'voice' ? 'note' : 'alert' },
+      kind === 'voice' ? mark('fault', 26, 'warning') : hex,
+      h('h2', {}, title),
+      h('p', {}, body),
+      kind === 'denied' || kind === 'error'
+        ? h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => void runCheck() }, 'Try again'))
+        : kind === 'unsupported'
+          ? h('div', { class: 'row' }, h('button', { onclick: () => { demoDetails.open = true; demoDetails.scrollIntoView({ block: 'start' }); } }, 'Open demo mode'))
+          : null,
+    ),
+  );
+}
+
+function clearResultArea() {
+  clear(noticeEl);
+  clear(actionsEl);
+  clear(numbersEl);
+  synthEl.hidden = true;
+}
+
 async function runCheck() {
   if (abort) {
     abort.abort();
     return;
   }
-  await ensureMachine();
+  const m = await ensureMachine();
   const secs = state.settings.seconds;
   let motion: ReturnType<typeof startMotion> | null = null;
   if (mode === 'contact' && motionSupported()) {
@@ -236,35 +386,61 @@ async function runCheck() {
     else toast('Motion sensor permission denied; using the microphone only.');
   }
   abort = new AbortController();
-  checkBtn.textContent = 'Cancel';
   checkBtn.classList.add('recording');
-  statusEl.textContent = t('ui.checking');
-  clear(resultEl);
-  const bar = progressEl.querySelector('.bar') as HTMLElement;
+  setCheckLabel(secs);
+  clearResultArea();
+  clear(tagSlot);
+  shown = null;
+  readoutEl.className = 'readout none';
+  rpmValueEl.textContent = '----';
+  rpmValueEl.classList.remove('rpm-value');
+  root.classList.remove('has-result');
+  tacho.reset(m.type);
+  tacho.status(t('ui.listening'));
+  qualityEl.textContent = t('ui.checking');
+  levelEl.hidden = false;
+  lastPlot = { data: null, maxHz: lastPlot.maxHz, baseline: null, labels: [], highlights: [], ruler: 1, hl: 1, hint: 'listening…' };
+  updateLegend();
+  const fill = levelEl.querySelector('.fill') as HTMLElement;
+  const msg = levelEl.querySelector('.msg') as HTMLElement;
   let lastLive = 0;
+  let lastLabel = -1;
   try {
     const rec = await recordMic(
       secs,
       (p) => {
-        bar.style.width = `${(p.fraction * 100).toFixed(1)}%`;
+        tacho.listen(p.fraction);
+        const prog = checkBtn.querySelector('.progress') as HTMLElement | null;
+        if (prog) prog.style.width = `${(p.fraction * 100).toFixed(1)}%`;
+        const left = Math.ceil(secs * (1 - p.fraction));
+        if (left !== lastLabel) {
+          lastLabel = left;
+          const sub = checkBtn.querySelector('.sub');
+          if (sub) sub.textContent = `${left} s left`;
+        }
         const quiet = p.levelDb < -55;
-        statusEl.innerHTML = '';
-        statusEl.append(
-          h('span', { class: `meter ${quiet ? 'low' : 'ok'}` }, h('span', { style: { width: `${Math.max(0, Math.min(100, (p.levelDb + 80) * 1.4))}%` } })),
-          ` ${p.levelDb.toFixed(0)} dBFS · ${quiet ? t('ui.moveCloser') : t('ui.signalOk')}`,
-        );
+        levelEl.classList.toggle('quiet', quiet);
+        fill.style.width = `${Math.max(0, Math.min(100, (p.levelDb + 80) * 1.4))}%`;
+        msg.textContent = quiet ? t('ui.moveCloser') : `${p.levelDb.toFixed(0)} dBFS`;
         const now = performance.now();
         if (now - lastLive > 300 && p.samples.length > 4096) {
           lastLive = now;
-          const qs = quickSpectrum(p.samples, p.sampleRate, 16384);
-          lastPlot = { data: compactSpectrum(qs, 12000, 1600), maxHz: lastPlot.maxHz, baseline: null, labels: [] };
-          redrawPlot();
+          requestAnimationFrame(() => {
+            const qs = quickSpectrum(p.samples, p.sampleRate, 16384);
+            lastPlot = { ...lastPlot, data: compactSpectrum(qs, 12000, 1600), source: null };
+            redrawPlot();
+          });
         }
       },
       abort.signal,
     );
     const motionSamples = motion ? motion.stop() : null;
     motion = null;
+    abort = null;
+    checkBtn.classList.remove('recording');
+    setCheckLabel();
+    tacho.status(t('ui.analysing'));
+    qualityEl.textContent = t('ui.analysing');
     await finish({
       audio: { samples: rec.samples, sampleRate: rec.sampleRate },
       motion: motionSamples,
@@ -273,18 +449,21 @@ async function runCheck() {
       warnings: rec.warnings,
     });
   } catch (e) {
+    tacho.reset();
+    tacho.status('');
+    qualityEl.textContent = t('ui.ready');
     if ((e as DOMException).name !== 'AbortError') {
-      const msg = (e as Error).message || String(e);
-      statusEl.textContent = /denied|NotAllowed/i.test(msg)
-        ? 'Microphone permission was denied. Allow it in the browser settings and try again.'
-        : `Could not record: ${msg}`;
-    } else statusEl.textContent = 'Cancelled.';
+      const name = (e as DOMException).name || '';
+      const msgText = (e as Error).message || String(e);
+      if (/NotAllowed|Security|denied/i.test(name + msgText)) showNotice('denied');
+      else showNotice('error', msgText);
+    } else qualityEl.textContent = 'Stopped. Nothing was saved.';
   } finally {
     motion?.stop();
     abort = null;
-    bar.style.width = '0%';
-    checkBtn.textContent = t('ui.check', { s: secs });
+    levelEl.hidden = true;
     checkBtn.classList.remove('recording');
+    setCheckLabel();
   }
 }
 
@@ -292,7 +471,10 @@ async function runCheck() {
 export async function finish(cap: LastCapture, opts: { machine?: Machine; keepReadingId?: string } = {}): Promise<void> {
   const m = opts.machine ?? (await ensureMachine());
   state.last = cap;
-  statusEl && (statusEl.textContent = 'Analyzing…');
+  if (root?.isConnected) {
+    tacho.status(t('ui.analysing'));
+    qualityEl.textContent = t('ui.analysing');
+  }
   await new Promise((r) => setTimeout(r, 20));
   const a = analyze(cap.audio, cap.motion, machineInfo(m), state.settings);
   state.analysis = a;
@@ -324,7 +506,7 @@ export async function finish(cap: LastCapture, opts: { machine?: Machine; keepRe
   };
   await put('readings', reading);
   state.reading = reading;
-  if (root?.isConnected) await showResult();
+  if (root?.isConnected) await showResult(true);
   emitChange();
 }
 
@@ -333,7 +515,41 @@ function verdictVars(v: Verdict) {
   return { d1: f(v.d1), d2: f(v.d2), hf: f(v.hfDelta) };
 }
 
-async function showResult() {
+function highlightsFor(v: Verdict, f0: number, hasBase: boolean): Highlight[] {
+  if (!hasBase || !(f0 > 0)) return [];
+  const out: Highlight[] = [];
+  for (const k of ORDERS) {
+    const d = v.deltas[String(k)];
+    if (Number.isFinite(d) && d >= v.threshold) out.push({ freq: k * f0, text: `+${d.toFixed(1)} dB` });
+  }
+  return out;
+}
+
+function buildTag(v: Verdict, m: Machine | null, r: Reading, base: Reading | null, cap: LastCapture, vars: Record<string, string>): HTMLElement {
+  const lang = getLang();
+  const kind = markKind(v.key);
+  const neutral = kind === 'none';
+  return h('article', { class: `verdict grain tag-${kind}`, 'aria-labelledby': 'verdict-title' },
+    h('span', { class: 'eyelet', 'aria-hidden': 'true' }),
+    h('div', { class: 'tag-head' }, h('span', {}, 'Wobble'), h('span', {}, `No. ${r.id.slice(-5).toUpperCase()}`)),
+    cap.source === 'demo' ? h('span', { class: 'synth-stamp' }, 'Synthetic') : null,
+    h('div', { class: `stamp ${kind}` }, mark(kind, 30), h('span', {}, STAMP[v.key])),
+    h('h2', { id: 'verdict-title' }, t(`v.${v.key}.title`, vars)),
+    h('p', {}, t(`v.${v.key}.body`, vars)),
+    lang !== 'en' ? h('p', { class: 'en-sub', lang: 'en' }, t(`v.${v.key}.title`, vars, 'en')) : null,
+    v.findings.length > 1 && !neutral ? h('p', { class: 'also' }, 'Also: ' + v.findings.slice(1).map((k) => t(`v.${k}.title`, vars)).join(' · ')) : null,
+    v.key === 'no-baseline' && v.hints.length
+      ? h('ul', { class: 'hints' }, ...v.hints.map((hn) => h('li', {}, t(`h.${hn.key}`, { v: hn.value.toFixed(hn.key === 'many-harmonics' ? 0 : 1) }))))
+      : null,
+    h('dl', { class: 'tag-foot' },
+      h('div', {}, h('dt', {}, t('ui.machine')), h('dd', {}, m?.name ?? '—')),
+      h('div', {}, h('dt', {}, t('ui.checked')), h('dd', {}, fmtDate(r.at))),
+      h('div', {}, h('dt', {}, t('ui.against')), h('dd', {}, base && base.id !== r.id ? t('ui.vsBaselineOf', { d: fmtDate(base.at) }) : base ? 'this is the baseline' : t('ui.noBaselineYet'))),
+    ),
+  );
+}
+
+async function showResult(fresh: boolean) {
   const a = state.analysis;
   const v = state.verdict;
   const r = state.reading;
@@ -344,157 +560,208 @@ async function showResult() {
   const best = a.best;
   const spec = a.mic?.spec ?? a.acc?.spec ?? null;
   const maxHz = spec ? plotMaxHz(best, spec.sampleRate) : 1000;
+  const rpmSrc = a.mic?.rpm.found ? a.mic.rpm : best;
+  const hasBase = !!base && base.id !== r.id;
+  const highlights = highlightsFor(v, rpmSrc?.found ? rpmSrc.f0 : 0, hasBase);
+  const vars = verdictVars(v);
+  const kind = markKind(v.key);
+  clearResultArea();
+  rpmValueEl.setAttribute('aria-label', best?.found ? `${Math.round(best.rpm)} RPM` : 'no reading');
+
+  // honesty first: synthetic and voice-processing labels
+  if (cap.source === 'demo') {
+    synthEl.hidden = false;
+    clear(synthEl).append(h('span', {}, `Synthetic demo · ${cap.label}`));
+  } else if (cap.source === 'file') {
+    synthEl.hidden = false;
+    clear(synthEl).append(h('span', {}, `From file · ${cap.label}`));
+  }
+  if (cap.warnings.length) showNotice('voice', cap.warnings.join(', '));
+
+  // readout
+  const found = !!best?.found;
+  const weak = found && best!.quality !== 'good';
+  readoutEl.className = `readout ${found ? (weak ? 'weak' : 'good') : 'none'}`;
+  rpmValueEl.textContent = found ? Math.round(best!.rpm).toString() : '----';
+  root.classList.add('has-result');
+  rpmValueEl.classList.add('rpm-value'); // e2e hook: present only while a result is shown
+  tacho.settle(found ? best!.rpm : null, { weak, animate: fresh, sync: a.slip?.syncRpm ?? null });
+  clear(qualityEl);
+  if (!found) qualityEl.append(h('span', { class: 'q' }, mark('none', 16), 'No reading'));
+  else {
+    qualityEl.append(h('span', { class: 'q' }, weak ? h('strong', {}, t('ui.weakSignal')) : t('ui.clearSignal')));
+    if (a.confirmedBy2) qualityEl.append(h('span', { class: 'q' }, glyph('tick', 16), t('ui.twoSensors')));
+    if (a.slip) qualityEl.append(h('span', { class: 'q' }, `${a.slip.poles}-pole · sync ${a.slip.syncRpm} RPM · slip ${a.slip.slipPct.toFixed(1)} %`));
+  }
+
+  // inspection tag (+ coin moment: a fault tag swings in over the healthy one)
+  const tag = buildTag(v, m, r, base, cap, vars);
+  const coin = fresh && !!shown && shown.key === 'healthy' && kind === 'fault' && shown.machineId === r.machineId && shown.baselineId === (m?.baselineId ?? null) && shown.readingId !== r.id;
+  const old = tagSlot.querySelector('.verdict:not(.leaving)');
+  if (coin && old) {
+    old.classList.add('leaving');
+    tag.classList.add('swing');
+    tagSlot.prepend(tag);
+    window.setTimeout(() => old.remove(), 700);
+  } else {
+    clear(tagSlot).append(tag);
+    if (fresh) tag.classList.add('enter');
+  }
+  shown = { key: v.key, machineId: r.machineId, baselineId: m?.baselineId ?? null, readingId: r.id };
+
+  // plate
   lastPlot = {
     data: r.spectrum,
     source: spec,
     maxHz,
-    baseline: base && base.id !== r.id && base.mode !== 'contact' ? base.spectrum : base && base.id !== r.id ? base.spectrum : null,
-    labels: labelsFor(a.mic?.rpm.found ? a.mic.rpm : best, maxHz),
+    baseline: hasBase ? base!.spectrum : null,
+    labels: labelsFor(rpmSrc, maxHz),
+    highlights,
+    ruler: fresh ? 0 : 1,
+    hl: fresh ? 0 : 1,
+    hint: 'no rotation found: nothing to line up',
   };
-  redrawPlot();
-  statusEl.textContent = cap.source === 'demo' ? `SYNTHETIC DEMO: ${cap.label}` : cap.source === 'file' ? `File: ${cap.label}` : '';
-  clear(resultEl);
+  updateLegend();
+  if (fresh) {
+    void (async () => {
+      await tween(420, (p) => {
+        lastPlot.ruler = p;
+        redrawPlot();
+      });
+      await tween(highlights.length ? 240 : 0, (p) => {
+        lastPlot.hl = p;
+        redrawPlot();
+      });
+    })();
+  } else requestAnimationFrame(redrawPlot);
 
-  if (cap.warnings.length) {
-    resultEl.append(
-      h('div', { class: 'warn' }, `Your browser kept voice processing on (${cap.warnings.join(', ')}). It can erase steady machine tones; readings may be flat or erratic. Try Chrome on Android.`),
-    );
+  // say it, feel it
+  if (fresh) {
+    announce(`${found ? `${Math.round(best!.rpm)} RPM` : 'No reading'}. ${t(`v.${v.key}.title`, vars)}.`);
+    if (cap.source === 'mic' || cap.source === 'contact') buzz(state.settings.haptics);
   }
 
-  const vars = verdictVars(v);
-  const lang = getLang();
-  const good = v.key === 'healthy';
-  const neutral = v.key === 'no-baseline' || v.key === 'no-signal';
-  const rpmBlock = h(
-    'div',
-    { class: 'rpm' },
-    h('span', { class: 'rpm-value' }, best?.found ? Math.round(best.rpm).toString() : '—'),
-    h('span', { class: 'rpm-unit' }, t('ui.rpm')),
-    best?.found ? h('span', { class: `chip q-${best.quality}` }, best.quality === 'good' ? 'clear signal' : 'weak signal') : null,
-    a.confirmedBy2 ? h('span', { class: 'chip badge2' }, '✓ ' + t('ui.twoSensors')) : null,
+  // actions: one primary
+  const isBase = m?.baselineId === r.id;
+  const saveBase = async () => {
+    if (!m) return;
+    m.baselineId = r.id;
+    await put('machines', m);
+    await refreshMachines();
+    clear(npSlot).append(nameplateSelect(m));
+    toast(t('ui.baselineSaved'));
+    emitChange();
+    await finish(cap, { machine: m, keepReadingId: r.id });
+  };
+  const share = async () => {
+    if (!m) return;
+    const blob = await renderReport(reportInput(m, r, base, vars, highlights));
+    const res = await shareOrDownload(blob, `wobble-${m.name.replace(/\W+/g, '-')}-${new Date(r.at).toISOString().slice(0, 16).replace(/[:T]/g, '')}.png`, `${m.name}: ${t(`v.${v.key}.title`, vars)}`);
+    if (res === 'downloaded') toast('Job card image downloaded');
+  };
+  const primaryIsBase = found && !m?.baselineId;
+  const baseBtn = isBase
+    ? h('button', { disabled: true, class: primaryIsBase ? 'primary' : '' }, glyph('tick', 20), t('ui.baselineSaved'))
+    : h('button', { class: primaryIsBase ? 'primary' : '', disabled: !found, onclick: () => void saveBase() }, t('ui.saveBaseline'));
+  const shareBtn = h('button', { class: primaryIsBase || isBase ? '' : 'primary', onclick: () => void share() }, glyph('share', 20), t('ui.share'));
+  const logBtn = h('button', {
+    onclick: () => {
+      prefillTestLog({
+        machine: m ? m.name : '',
+        wobbleRpm: r.rpm != null ? Math.round(r.rpm) : null,
+        verdict: v.key,
+        readingId: r.id,
+        condition: cap.source === 'demo' ? `SYNTHETIC: ${cap.label}` : '',
+      });
+      go('log');
+    },
+  }, glyph('log', 20), t('ui.addLog'));
+  const ordered = primaryIsBase || isBase ? [baseBtn, shareBtn, logBtn] : [shareBtn, baseBtn, logBtn];
+  actionsEl.append(
+    h('div', { class: 'actions' }, ...ordered),
+    h('div', { class: 'more-actions' },
+      m ? h('button', { class: 'quiet small', onclick: async () => printJobCard(await renderReport(reportInput(m, r, base, vars, highlights))) }, glyph('print', 18), 'Print job card') : null,
+      cap.audio ? h('button', { class: 'quiet small', onclick: () => download(encodeWav(cap.audio!.samples, cap.audio!.sampleRate), `wobble-${Date.now()}.wav`) }, glyph('download', 18), 'Export WAV') : null,
+      cap.audio && cap.source !== 'demo'
+        ? h('button', {
+            class: 'quiet small',
+            onclick: async () => {
+              const name = await sheet({ title: 'Save as demo sample', body: 'Keep this recording to replay later, e.g. “Table fan, healthy” or “Table fan, coin on blade”.', confirm: 'Save sample', input: { label: 'Sample name', value: m ? m.name : '' } });
+              if (!name) return;
+              await put<AudioSample>('samples', { id: uid(), name, at: Date.now(), sampleRate: cap.audio!.sampleRate, samples: cap.audio!.samples });
+              toast('Saved to recorded samples');
+              void renderDemoList();
+            },
+          }, glyph('plus', 18), 'Save as demo sample')
+        : null,
+    ),
   );
 
-  const facts: (string | null)[] = [];
+  // numbers (progressive disclosure)
+  const facts: string[] = [];
   if (a.mic?.rpm.found) {
     const mr = a.mic.rpm;
-    facts.push(`Microphone: 1× = ${mr.f0.toFixed(2)} Hz${mr.bladePassHz ? `, blade pass ${mr.bladePassHz.toFixed(1)} Hz${mr.fromBladePass ? ' (speed found from blade pass ÷ blades)' : ''}` : ''}`);
+    facts.push(`Microphone: 1× = ${mr.f0.toFixed(2)} Hz${mr.bladePassHz ? `, blade pass ${mr.bladePassHz.toFixed(1)} Hz${mr.fromBladePass ? ' (speed = blade pass ÷ blades)' : ''}` : ''}`);
     if (mr.mainsEstimateHz) facts.push(`Mains hum at ${mr.mainsEstimateHz.toFixed(2)} Hz${state.settings.mainsRejection ? `: ${mr.mainsPeaks.length} electrical peaks ignored` : ' (rejection OFF)'}`);
   } else if (a.mic) facts.push('Microphone: no clear rotation tone.');
   if (a.acc) {
     const ar = a.acc.rpm;
     facts.push(
       ar.found
-        ? `Accelerometer (${a.acc.motion.rate.toFixed(0)} Hz sampling): ${Math.round(ar.rpm)} RPM`
-        : `Accelerometer (${a.acc.motion.rate.toFixed(0)} Hz sampling, sees up to ${Math.round(a.acc.motion.nyquist * 60)} RPM): no clear 1×`,
+        ? `Motion sensor (${a.acc.motion.rate.toFixed(0)} Hz sampling): ${Math.round(ar.rpm)} RPM`
+        : `Motion sensor (${a.acc.motion.rate.toFixed(0)} Hz sampling, sees up to ${Math.round(a.acc.motion.nyquist * 60)} RPM): no clear 1×`,
     );
-  } else if (cap.source === 'contact') facts.push('Accelerometer: no motion data received.');
+  } else if (cap.source === 'contact') facts.push('Motion sensor: no data received.');
   if (a.slip) facts.push(`${a.slip.poles}-pole motor: synchronous ${a.slip.syncRpm} RPM, slip ${a.slip.slipPct.toFixed(1)} %`);
 
-  const verdictCard = h(
-    'div',
-    { class: `verdict ${good ? 'good' : neutral ? 'neutral' : 'bad'}` },
-    h('h2', {}, t(`v.${v.key}.title`, vars)),
-    h('p', {}, t(`v.${v.key}.body`, vars)),
-    lang !== 'en' ? h('p', { class: 'en-sub' }, t(`v.${v.key}.title`, vars, 'en')) : null,
-    v.findings.length > 1 && !neutral ? h('p', { class: 'also' }, 'Also: ' + v.findings.slice(1).map((k) => t(`v.${k}.title`, vars)).join(' · ')) : null,
-    v.key === 'no-baseline' && v.hints.length
-      ? h('ul', { class: 'hints' }, ...v.hints.map((hn) => h('li', {}, t(`h.${hn.key}`, { v: hn.value.toFixed(hn.key === 'many-harmonics' ? 0 : 1) }))))
-      : null,
-  );
-
-  const details = h('details', { class: 'numbers' }, h('summary', {}, 'Numbers behind the verdict'));
-  const tbl = h('table', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Level'), h('th', {}, base ? 'Δ vs baseline' : '')));
   const feats = a.mic?.rpm.found ? a.mic.features : a.acc?.features;
+  const f0 = rpmSrc?.found ? rpmSrc.f0 : 0;
+  const tbl = h('table', {},
+    h('caption', { class: 'sr-only' }, 'Vibration level at each order of the rotation speed'),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', { class: 'n' }, 'Hz'), h('th', { class: 'n' }, 'Level'), base ? h('th', { class: 'n' }, 'Δ baseline') : null)),
+  );
+  const tb = h('tbody', {});
   if (feats) {
     for (const k of ORDERS) {
       const lv = feats.orders[String(k)];
       const d = v.deltas[String(k)];
-      tbl.append(
-        h(
-          'tr',
-          { class: Number.isFinite(d) && d >= v.threshold ? 'up' : '' },
+      tb.append(
+        h('tr', { class: Number.isFinite(d) && d >= v.threshold ? 'up' : '' },
           h('td', {}, `${k}×`),
-          h('td', {}, Number.isFinite(lv) ? `${lv.toFixed(1)} dB` : 'masked/—'),
-          h('td', {}, base ? fmtDb(d) : ''),
+          h('td', { class: 'n' }, f0 ? (k * f0).toFixed(1) : '—'),
+          h('td', { class: 'n' }, Number.isFinite(lv) ? `${lv.toFixed(1)} dB` : 'masked'),
+          base ? h('td', { class: 'n' }, fmtDb(d)) : null,
         ),
       );
     }
   }
+  tbl.append(tb);
+  const details = h('details', { class: 'numbers', open: numbersOpen, ontoggle: (e: Event) => (numbersOpen = (e.currentTarget as HTMLDetailsElement).open) },
+    h('summary', {}, t('ui.numbers'), h('span', { class: 'sum-sub' }, 'orders · A/B')),
+  );
   appendAll(details,
-    tbl,
-    h('p', {}, `2–10 kHz energy ${fmtDb(feats?.hfDb, false)}${base ? ` (Δ ${fmtDb(v.hfDelta)})` : ''} · kurtosis ${feats && Number.isFinite(feats.kurtosis) ? feats.kurtosis.toFixed(2) : '—'}${base ? ` (Δ ${Number.isFinite(v.kurtosisDelta) ? v.kurtosisDelta.toFixed(2) : '—'})` : ''}`),
-    base ? h('p', {}, `Distance correction ${fmtDb(-v.gainCorrection)} (noise floor moved ${fmtDb(v.gainCorrection)}). Threshold ${v.threshold} dB. Harmonics 3–10× up: ${v.harmonicsUp}.`) : null,
-    h('p', {}, `Comb score ${best ? best.score.toFixed(1) : '—'} dB, ${best?.strongHarmonics ?? 0} strong harmonics.`),
+    h('ul', { class: 'facts' }, ...facts.map((f) => h('li', {}, f))),
+    h('div', { class: 'scroll' }, feats ? tbl : h('p', { class: 'hint' }, 'No order levels: no rotation was found.')),
+    h('p', { class: 'hint' }, `2–10 kHz energy ${fmtDb(feats?.hfDb, false)}${base ? ` (Δ ${fmtDb(v.hfDelta)})` : ''} · kurtosis ${feats && Number.isFinite(feats.kurtosis) ? feats.kurtosis.toFixed(2) : '—'}${base ? ` (Δ ${Number.isFinite(v.kurtosisDelta) ? v.kurtosisDelta.toFixed(2) : '—'})` : ''}`),
+    base ? h('p', { class: 'hint' }, `Distance correction ${fmtDb(-v.gainCorrection)} (noise floor moved ${fmtDb(v.gainCorrection)}). Threshold ${v.threshold} dB. Harmonics 3–10× up: ${v.harmonicsUp}.`) : null,
+    h('p', { class: 'hint' }, `Comb score ${best ? best.score.toFixed(1) : '—'} dB, ${best?.strongHarmonics ?? 0} strong harmonics.`),
+    h('div', { class: 'switches' },
+      h('p', { class: 'label' }, 'Re-analyze this recording with'),
+      toggle('Mains rejection', state.settings.mainsRejection, (on) => updateSettings({ mainsRejection: on })),
+      toggle('Blade-pass check', state.settings.bladeCheck, (on) => updateSettings({ bladeCheck: on })),
+    ),
   );
+  numbersEl.append(details);
+}
 
-  const switches = h(
-    'div',
-    { class: 'switches' },
-    h('span', { class: 'hint' }, 'Re-analyze this recording with:'),
-    toggle('Mains rejection', state.settings.mainsRejection, (on) => updateSettings({ mainsRejection: on })),
-    toggle('Blade-pass check', state.settings.bladeCheck, (on) => updateSettings({ bladeCheck: on })),
-  );
-
-  const actions = h(
-    'div',
-    { class: 'row wrap actions' },
-    h('button', {
-      class: 'primary',
-      disabled: !best?.found || (m?.baselineId === r.id),
-      onclick: async () => {
-        if (!m) return;
-        m.baselineId = r.id;
-        await put('machines', m);
-        await refreshMachines();
-        toast(t('ui.baselineSaved'));
-        emitChange();
-        await finish(cap, { machine: m, keepReadingId: r.id });
-      },
-    }, m?.baselineId === r.id ? '✓ ' + t('ui.baselineSaved') : t('ui.saveBaseline')),
-    h('button', {
-      onclick: () => {
-        prefillTestLog({
-          machine: m ? m.name : '',
-          wobbleRpm: r.rpm != null ? Math.round(r.rpm) : null,
-          verdict: v.key,
-          readingId: r.id,
-          condition: cap.source === 'demo' ? `SYNTHETIC: ${cap.label}` : '',
-        });
-        go('log');
-      },
-    }, t('ui.addLog')),
-    h('button', {
-      onclick: async () => {
-        if (!m) return;
-        const blob = await renderReport({ machine: m, reading: r, baseline: base && base.id !== r.id ? base : null, labels: lastPlot.labels, plotMaxHz: lastPlot.maxHz, lang, vars });
-        const res = await shareOrDownload(blob, `wobble-${m.name.replace(/\W+/g, '-')}-${new Date(r.at).toISOString().slice(0, 16).replace(/[:T]/g, '')}.png`, `${m.name}: ${t(`v.${v.key}.title`, vars)}`);
-        if (res === 'downloaded') toast('Report image downloaded');
-      },
-    }, t('ui.share')),
-    cap.audio
-      ? h('button', {
-          onclick: () => download(encodeWav(cap.audio!.samples, cap.audio!.sampleRate), `wobble-${Date.now()}.wav`),
-        }, 'Export WAV')
-      : null,
-    cap.audio && cap.source !== 'demo'
-      ? h('button', {
-          onclick: async () => {
-            const name = prompt('Name this recorded sample (e.g. "Table fan, healthy" or "Table fan, coin on blade")', m ? m.name : '');
-            if (!name) return;
-            await put<AudioSample>('samples', { id: uid(), name, at: Date.now(), sampleRate: cap.audio!.sampleRate, samples: cap.audio!.samples });
-            toast('Saved to recorded samples');
-            void renderDemoList();
-          },
-        }, 'Save as demo sample')
-      : null,
-  );
-
-  appendAll(resultEl, rpmBlock, h('ul', { class: 'facts' }, ...facts.filter(Boolean).map((f) => h('li', {}, f!))), verdictCard, actions, switches, details);
+function reportInput(m: Machine, r: Reading, base: Reading | null, vars: Record<string, string>, highlights: Highlight[]) {
+  return { machine: m, reading: r, baseline: base && base.id !== r.id ? base : null, labels: lastPlot.labels, plotMaxHz: lastPlot.maxHz, lang: getLang(), vars, highlights, synthetic: state.last?.source === 'demo' };
 }
 
 function toggle(label: string, on: boolean, set: (on: boolean) => void) {
   const cb = h('input', {
     type: 'checkbox',
+    role: 'switch',
     checked: on,
     onchange: async (e: Event) => {
       set((e.target as HTMLInputElement).checked);
@@ -504,7 +771,7 @@ function toggle(label: string, on: boolean, set: (on: boolean) => void) {
       }
     },
   });
-  return h('label', { class: 'toggle' }, cb, ' ', label);
+  return h('label', { class: 'switch toggle' }, h('span', {}, label), cb);
 }
 
 async function demoMachine(): Promise<Machine> {
@@ -516,9 +783,14 @@ async function demoMachine(): Promise<Machine> {
 }
 
 async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose') {
+  if (abort) return toast('Stop the recording first.');
+  const prevId = currentMachine()?.id;
   const m = await demoMachine();
-  renderMachineRow();
-  statusEl.textContent = 'Generating synthetic signal…';
+  if (prevId !== m.id || !root.querySelector('.nameplate')) {
+    clear(npSlot).append(nameplateSelect(m));
+    tacho.reset(m.type);
+  }
+  qualityEl.textContent = 'Generating synthetic signal…';
   await new Promise((r) => setTimeout(r, 20));
   const seed = Math.floor(Math.random() * 1e6);
   const samples = synthMachine({
@@ -540,6 +812,7 @@ async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose') {
     m.baselineId = state.reading!.id;
     await put('machines', m);
     await refreshMachines();
+    clear(npSlot).append(nameplateSelect(m));
     toast('Saved as the demo fan’s baseline. Now try “coin taped to one blade”.', 4000);
     await finish(state.last!, { machine: m, keepReadingId: state.reading!.id });
     return;
@@ -564,7 +837,7 @@ async function renderDemoList() {
     /* offline or missing */
   }
   if (!saved.length && !shipped.length) {
-    demoList.append(h('p', { class: 'hint' }, 'None yet. After a real check, tap “Save as demo sample”. Recordings in public/samples/ (listed in samples.json) also appear here.'));
+    demoList.append(h('p', { class: 'hint' }, 'None yet. After a real check, use “Save as demo sample”. Recordings listed in public/samples/samples.json appear here too.'));
     return;
   }
   for (const s of shipped) {
@@ -577,7 +850,7 @@ async function renderDemoList() {
           if (!m) m = await createMachine({ name: `Sample: ${s.name}`, type: s.machine.type, blades: s.machine.blades });
           await finish({ audio: a, motion: null, source: 'file', label: `recorded sample: ${s.name}`, warnings: [] }, { machine: m });
         },
-      }, `▶ ${s.name} (recorded)`),
+      }, glyph('play', 18), `${s.name} (recorded)`),
     );
   }
   for (const s of saved) {
@@ -589,11 +862,8 @@ async function renderDemoList() {
             if (!full) return;
             await finish({ audio: { samples: full.samples, sampleRate: full.sampleRate }, motion: null, source: 'file', label: `recorded sample: ${s.name}`, warnings: [] });
           },
-        }, `▶ ${s.name}`),
-        h('button', {
-          class: 'small',
-          onclick: () => download(encodeWav(s.samples, s.sampleRate), `${s.name.replace(/\W+/g, '-')}.wav`),
-        }, 'WAV'),
+        }, glyph('play', 18), s.name),
+        h('button', { class: 'small', 'aria-label': `Download ${s.name} as WAV`, onclick: () => download(encodeWav(s.samples, s.sampleRate), `${s.name.replace(/\W+/g, '-')}.wav`) }, glyph('download', 18), 'WAV'),
       ),
     );
   }

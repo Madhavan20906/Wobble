@@ -70,7 +70,7 @@ try {
   check('voice processing reported off', !warn, warn ? await warn.textContent() : 'no warning');
   await page.screenshot({ path: `${SHOTS}/01-first-check.png`, fullPage: true });
   await page.click('text=Save as healthy baseline');
-  await page.waitForSelector('text=✓ Baseline saved');
+  await page.waitForSelector('button:has-text("Baseline saved")');
   await ctx.close();
 }
 
@@ -125,8 +125,8 @@ try {
   const lv = await page.textContent('.verdict h2');
   check('demo: loose guard → looseness', /loose/i.test(lv), lv);
   await page.click('text=Synthetic: coin taped to one blade');
-  await page.waitForTimeout(1500);
-  const cv = await page.textContent('.verdict h2');
+  await page.waitForFunction(() => /imbalance/i.test(document.querySelector('.verdict:not(.leaving) h2')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+  const cv = await page.textContent('.verdict:not(.leaving) h2');
   check('demo: coin → imbalance', /imbalance/i.test(cv), cv);
 
   // Tamil

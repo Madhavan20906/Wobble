@@ -1,6 +1,7 @@
 import { state } from '../app';
 import { bandFor, magnify, motionEnergy, type LensInput } from '../lens/magnify';
 import { h, clear, appendAll, toast } from './dom';
+import { glyph } from './glyphs';
 import { download } from './report';
 
 const W = 192;
@@ -69,7 +70,7 @@ async function grabFrames(video: HTMLVideoElement, onProgress: (f: number) => vo
 
 export function renderLens(root: HTMLElement): void {
   clear(root);
-  const status = h('p', { class: 'status' });
+  const status = h('p', { class: 'status', role: 'status' });
   const video = h('video', { playsinline: true, muted: true, autoplay: true, class: 'lens-video' }) as HTMLVideoElement;
   video.muted = true;
   const out = h('canvas', { class: 'lens-canvas', width: W * 2, height: H }) as HTMLCanvasElement;
@@ -84,14 +85,17 @@ export function renderLens(root: HTMLElement): void {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
       video.srcObject = stream;
+      video.classList.add('live');
       await video.play();
       status.textContent = 'Hold the phone still (lean it on something). Recording 6 s…';
       await new Promise((r) => setTimeout(r, 600));
       clip = await grabFrames(video, (f) => (status.textContent = `Recording… ${Math.round(f * 100)} %`), false);
       stream.getTracks().forEach((t) => t.stop());
       video.srcObject = null;
+      video.classList.remove('live');
       afterClip();
     } catch (e) {
+      video.classList.remove('live');
       status.textContent = `Camera unavailable: ${(e as Error).message}`;
     }
   };
@@ -184,26 +188,41 @@ export function renderLens(root: HTMLElement): void {
     status.textContent = 'Saved.';
   };
 
+  const loupe = h('div', { class: 'loupe', 'data-marking': 'MOTION LENS · 30 FPS · SHOWS < 15 Hz' },
+    h('div', { class: 'halves', 'aria-hidden': 'true' }, h('span', {}, 'Original'), h('span', {}, 'Amplified')),
+    out,
+    video,
+  );
   appendAll(root,
-    h('h2', {}, 'Motion Lens'),
-    h('p', {}, 'Amplifies tiny periodic movement so you can see which part is shaking. Record 6 s of the machine with the phone held still (a tripod or leaning it on something helps).'),
-    h('p', { class: 'warn' }, 'Limit: a 30 fps camera can only show motion below 15 Hz (900 RPM). Target the 1× wobble of a ceiling fan or the shake of a mount, not the blade pass. A slow-motion video file raises the limit.'),
-    h('div', { class: 'row wrap' },
-      h('button', { class: 'primary', onclick: () => void recordCam() }, 'Record 6 s'),
-      h('button', { onclick: () => fileIn.click() }, 'Load a video…'),
+    h('h1', { class: 'page-title' }, 'Motion Lens'),
+    h('p', {}, 'Amplifies tiny repeating movement so you can see which part shakes. Record 6 s of the machine with the phone held still: lean it on something.'),
+    loupe,
+    h('p', { class: 'hint' }, 'A 30 fps camera can only show motion below 15 Hz (900 RPM): aim at the 1× wobble of a ceiling fan or the shake of a mount, not the blade pass. A slow-motion video file raises the limit.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'primary', onclick: () => void recordCam() }, glyph('camera', 20), 'Record 6 s'),
+      h('button', { onclick: () => fileIn.click() }, glyph('file', 20), 'Load a video…'),
       fileIn,
     ),
-    h('div', { class: 'row wrap' },
-      h('label', {}, 'Target frequency (Hz) ', freq),
-      h('label', {}, 'Amplification ', alpha, alphaLbl),
+    h('div', { class: 'dial-row' },
+      h('label', {}, 'Target frequency (Hz)', freq),
+      h('label', {}, h('span', {}, 'Amplification ', alphaLbl), alpha),
+    ),
+    h('div', { class: 'row' },
       h('button', { onclick: () => void process() }, 'Re-process'),
-      h('button', { onclick: () => void saveVideo() }, 'Save as video'),
+      h('button', { onclick: () => void saveVideo() }, glyph('download', 20), 'Save as video'),
     ),
     lastF0 ? h('p', { class: 'hint' }, `Last check found 1× = ${lastF0.toFixed(2)} Hz (${Math.round(lastF0 * 60)} RPM)${lastF0 >= 13.5 ? ': too fast for a 30 fps camera, so the default is 5 Hz' : ''}.`) : null,
     status,
-    video,
-    out,
   );
+  if (!clip) {
+    const g = out.getContext('2d')!;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, out.width, out.height);
+    g.fillStyle = '#CFC9B9';
+    g.font = "12px 'IBM Plex Mono', monospace";
+    g.textAlign = 'center';
+    g.fillText('record or load a clip', out.width / 2, out.height / 2);
+  }
   if (clip && output) play();
 }
 

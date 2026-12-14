@@ -1,7 +1,8 @@
 import { state } from '../app';
 import { all, del, put, uid, type TestLogEntry } from '../store/db';
-import { h, clear, toast, csvEscape, fmtDate } from './dom';
+import { h, clear, toast, csvEscape, fmtDate, sheet } from './dom';
 import { download } from './report';
+import { glyph, mark } from './glyphs';
 
 let prefill: Partial<TestLogEntry> | null = null;
 export function prefillTestLog(p: Partial<TestLogEntry>) {
@@ -58,6 +59,30 @@ export function toMarkdown(entries: TestLogEntry[]): string {
   return lines.join('\n');
 }
 
+const pct = (v: number | null) => (v == null ? '—' : `${v.toFixed(1)} %`);
+
+function beforeAfter(summary: ReturnType<typeof summarize>): HTMLElement {
+  const first = summary[0];
+  const last = summary[summary.length - 1];
+  const side = (s: typeof first, caption: string) =>
+    h('div', { class: 'side' },
+      h('span', { class: 'build-tab' }, s.build),
+      h('span', { class: 'figure' }, pct(s.meanAbsErr)),
+      h('span', { class: 'label' }, caption),
+      h('span', { class: 'hint' }, `${s.runs} ${s.runs === 1 ? 'run' : 'runs'} · verdicts ${s.verdictJudged ? `${s.verdictOk}/${s.verdictJudged}` : '—'}`),
+    );
+  if (summary.length < 2) {
+    return h('div', { class: 'ba', style: { gridTemplateColumns: '1fr' }, 'aria-label': 'Accuracy so far' },
+      side(first, 'mean speed error'),
+    );
+  }
+  return h('div', { class: 'ba', 'aria-label': `Before and after: build ${first.build} ${pct(first.meanAbsErr)} to build ${last.build} ${pct(last.meanAbsErr)} mean speed error` },
+    side(first, 'before · mean error'),
+    h('span', { class: 'arrow', 'aria-hidden': 'true' }, glyph('arrow', 36)),
+    side(last, 'after · mean error'),
+  );
+}
+
 export async function renderTestLog(root: HTMLElement): Promise<void> {
   clear(root);
   const entries = (await all<TestLogEntry>('testlog')).sort((a, b) => a.at - b.at);
@@ -66,19 +91,19 @@ export async function renderTestLog(root: HTMLElement): Promise<void> {
 
   // Ground-truth helper
   const fps = h('input', { type: 'number', value: '240', min: '1', inputmode: 'decimal' }) as HTMLInputElement;
-  const frames = h('input', { type: 'number', placeholder: 'frames per turn', min: '1', step: 'any', inputmode: 'decimal' }) as HTMLInputElement;
-  const gtOut = h('strong', {}, '—');
+  const frames = h('input', { type: 'number', placeholder: 'e.g. 11.8', min: '1', step: 'any', inputmode: 'decimal' }) as HTMLInputElement;
+  const gtOut = h('output', { class: 'gt-out', 'aria-live': 'polite' }, '— RPM');
   const gtCalc = () => {
     const f = parseFloat(fps.value);
     const n = parseFloat(frames.value);
-    gtOut.textContent = f > 0 && n > 0 ? `${slowMoRpm(f, n).toFixed(1)} RPM` : '—';
+    gtOut.textContent = f > 0 && n > 0 ? `${slowMoRpm(f, n).toFixed(1)} RPM` : '— RPM';
   };
   fps.oninput = gtCalc;
   frames.oninput = gtCalc;
 
   const f = {
     build: h('input', { value: p.build ?? state.settings.buildLabel, size: 4 }) as HTMLInputElement,
-    machine: h('input', { value: p.machine ?? '', placeholder: 'Table fan (Usha, 3 blades)' }) as HTMLInputElement,
+    machine: h('input', { value: p.machine ?? '', placeholder: 'Table fan, 3 blades' }) as HTMLInputElement,
     condition: h('input', { value: p.condition ?? '', placeholder: 'speed 3, coin on blade 1' }) as HTMLInputElement,
     gt: h('input', { type: 'number', step: 'any', value: p.groundTruthRpm ?? '', inputmode: 'decimal' }) as HTMLInputElement,
     wob: h('input', { type: 'number', step: 'any', value: p.wobbleRpm ?? '', inputmode: 'decimal' }) as HTMLInputElement,
@@ -98,7 +123,7 @@ export async function renderTestLog(root: HTMLElement): Promise<void> {
   const form = h(
     'form',
     {
-      class: 'card',
+      class: 'form-card',
       onsubmit: async (e: Event) => {
         e.preventDefault();
         const entry: TestLogEntry = {
@@ -119,84 +144,92 @@ export async function renderTestLog(root: HTMLElement): Promise<void> {
         void renderTestLog(root);
       },
     },
-    h('h3', {}, 'Log a test run'),
+    h('h2', {}, 'Log a test run'),
+    h('p', { class: 'hint' }, 'Real runs only. Every number here can end up in the submission.'),
     h('div', { class: 'grid2' },
-      h('label', {}, 'Build ', f.build),
-      h('label', {}, 'Machine ', f.machine),
-      h('label', {}, 'Condition ', f.condition),
-      h('label', {}, 'Ground truth RPM ', f.gt),
-      h('label', {}, 'Wobble RPM ', f.wob),
-      h('label', {}, 'Wobble verdict ', f.verdict),
-      h('label', {}, 'Verdict correct? ', f.correct),
+      h('label', {}, 'Build', f.build),
+      h('label', {}, 'Machine', f.machine),
+      h('label', {}, 'Condition', f.condition),
+      h('label', {}, 'Ground truth RPM', f.gt),
+      h('label', {}, 'Wobble RPM', f.wob),
+      h('label', {}, 'Wobble verdict', f.verdict),
+      h('label', {}, 'Verdict correct?', f.correct),
     ),
-    h('label', { class: 'block' }, 'What you changed next ', f.change),
-    h('button', { type: 'submit', class: 'primary' }, 'Save row'),
+    h('label', {}, 'What you changed next', f.change),
+    h('div', { class: 'row', style: { marginTop: '16px' } }, h('button', { type: 'submit', class: 'primary' }, 'Save row')),
   );
 
   const helper = h(
     'details',
-    { class: 'card', open: !!p.readingId },
+    { class: 'disclosure', open: !!p.readingId },
     h('summary', {}, 'Ground truth from a slow-motion clip'),
-    h('p', { class: 'hint' }, 'Tape a marker on the rotor, film it in slow motion, step through frames and count how many frames one full turn takes. RPM = 60 × fps ÷ frames per turn. Count over several turns and divide for better accuracy.'),
-    h('div', { class: 'row wrap' }, h('label', {}, 'Camera fps ', fps), h('label', {}, 'Frames per turn ', frames), gtOut, useGt),
+    h('p', { class: 'hint' }, 'Tape a marker on the rotor, film it in slow motion, step through the frames and count how many frames one full turn takes. RPM = 60 × fps ÷ frames per turn. Count several turns and divide, for accuracy.'),
+    h('div', { class: 'grid2' }, h('label', {}, 'Camera fps', fps), h('label', {}, 'Frames per turn', frames)),
+    h('div', { class: 'row' }, gtOut, useGt),
   );
 
   const summary = summarize(entries);
-  const sumEl = summary.length
-    ? h(
-        'table',
-        { class: 'summary' },
-        h('tr', {}, h('th', {}, 'Build'), h('th', {}, 'Runs'), h('th', {}, 'Mean |error|'), h('th', {}, 'Worst'), h('th', {}, 'Verdicts right')),
-        ...summary.map((s) =>
-          h('tr', {},
-            h('td', {}, s.build),
-            h('td', {}, s.runs),
-            h('td', {}, s.meanAbsErr == null ? '—' : `${s.meanAbsErr.toFixed(1)} %`),
-            h('td', {}, s.maxAbsErr == null ? '—' : `${s.maxAbsErr.toFixed(1)} %`),
-            h('td', {}, s.verdictJudged ? `${s.verdictOk}/${s.verdictJudged}` : '—'),
-          ),
+  const sumTable = h(
+    'table',
+    { class: 'summary' },
+    h('caption', { class: 'sr-only' }, 'Summary by build'),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Build'), h('th', { class: 'n' }, 'Runs'), h('th', { class: 'n' }, 'Mean error'), h('th', { class: 'n' }, 'Worst'), h('th', { class: 'n', title: 'Verdicts judged right' }, 'Right'))),
+    h('tbody', {},
+      ...summary.map((s) =>
+        h('tr', {},
+          h('td', {}, h('span', { class: 'build-tab', style: { fontSize: '14px' } }, s.build)),
+          h('td', { class: 'n' }, s.runs),
+          h('td', { class: 'n' }, pct(s.meanAbsErr)),
+          h('td', { class: 'n' }, pct(s.maxAbsErr)),
+          h('td', { class: 'n' }, s.verdictJudged ? `${s.verdictOk}/${s.verdictJudged}` : '—'),
         ),
-      )
-    : h('p', { class: 'hint' }, 'No rows yet. Fill this with real runs only: every number here can end up in your submission.');
+      ),
+    ),
+  );
 
   const table = h(
     'table',
     { class: 'log' },
-    h('tr', {}, ...['#', 'Build', 'Machine / condition', 'Truth', 'Wobble', 'Error', 'Verdict', 'Changed next', ''].map((x) => h('th', {}, x))),
-    ...entries.map((e, i) => {
-      const err = errorPct(e);
-      return h('tr', {},
-        h('td', {}, i + 1),
-        h('td', {}, e.build),
-        h('td', {}, e.machine, e.condition ? h('div', { class: 'hint' }, e.condition) : null, h('div', { class: 'hint' }, fmtDate(e.at))),
-        h('td', {}, e.groundTruthRpm ?? '—'),
-        h('td', {}, e.wobbleRpm ?? '—'),
-        h('td', { class: err != null && Math.abs(err) > 5 ? 'bad' : '' }, err == null ? '—' : `${err >= 0 ? '+' : ''}${err.toFixed(1)}%`),
-        h('td', {}, `${e.verdict} ${e.verdictCorrect === 'yes' ? '✓' : e.verdictCorrect === 'no' ? '✗' : ''}`),
-        h('td', {}, e.changeNext),
-        h('td', {}, h('button', {
-          class: 'small',
-          onclick: async () => {
-            if (!confirm('Delete this row?')) return;
-            await del('testlog', e.id);
-            void renderTestLog(root);
-          },
-        }, '✕')),
-      );
-    }),
+    h('caption', { class: 'sr-only' }, 'Every test run'),
+    h('thead', {}, h('tr', {}, ...['#', 'Build', 'Machine / condition', 'Truth', 'Wobble', 'Error', 'Verdict', 'Changed next', ''].map((x, i) => h('th', { class: i >= 3 && i <= 5 ? 'n' : '' }, x)))),
+    h('tbody', {},
+      ...entries.map((e, i) => {
+        const err = errorPct(e);
+        return h('tr', {},
+          h('td', {}, i + 1),
+          h('td', {}, e.build),
+          h('td', {}, e.machine, e.condition ? h('div', { class: 'hint' }, e.condition) : null, h('div', { class: 'hint' }, fmtDate(e.at))),
+          h('td', { class: 'n' }, e.groundTruthRpm ?? '—'),
+          h('td', { class: 'n' }, e.wobbleRpm ?? '—'),
+          h('td', { class: `n${err != null && Math.abs(err) > 5 ? ' bad' : ''}` }, err == null ? '—' : `${err >= 0 ? '+' : ''}${err.toFixed(1)} %`),
+          h('td', {}, e.verdictCorrect === 'yes' ? mark('ok', 16, 'verdict right') : e.verdictCorrect === 'no' ? mark('fault', 16, 'verdict wrong') : null, ` ${e.verdict}`),
+          h('td', {}, e.changeNext),
+          h('td', {}, h('button', {
+            class: 'small quiet',
+            'aria-label': `Delete row ${i + 1}`,
+            onclick: async () => {
+              if (!(await sheet({ title: `Delete row ${i + 1}?`, body: 'The row is removed from the ledger and its summaries.', confirm: 'Delete row', danger: true }))) return;
+              await del('testlog', e.id);
+              void renderTestLog(root);
+            },
+          }, glyph('delete', 18))),
+        );
+      }),
+    ),
   );
 
   root.append(
-    h('h2', {}, 'Test log'),
-    h('p', { class: 'hint' }, `Current build label: ${state.settings.buildLabel} (change it in Settings after each fix).`),
+    h('h1', { class: 'page-title' }, 'Test ledger'),
+    h('p', { class: 'hint' }, `Current build label: ${state.settings.buildLabel}. Bump it in Settings after each fix (v1 → v2 → v3) to see before → after.`),
+    ...(entries.length
+      ? [beforeAfter(summary), h('div', { class: 'scroll' }, sumTable), h('h3', {}, 'Every run'), h('div', { class: 'scroll' }, table),
+         h('div', { class: 'row', style: { marginTop: '12px' } },
+           h('button', { class: 'small', onclick: () => download(new Blob([toCsv(entries)], { type: 'text/csv' }), 'wobble-test-log.csv') }, glyph('download', 18), 'Export CSV'),
+           h('button', { class: 'small', onclick: () => download(new Blob([toMarkdown(entries)], { type: 'text/markdown' }), 'wobble-test-log.md') }, glyph('download', 18), 'Export Markdown'),
+         )]
+      : [h('div', { class: 'empty' }, mark('none', 28), h('strong', {}, 'The ledger is empty'), h('p', {}, 'Log real runs only: ground truth from a slow-motion clip, Wobble’s reading, whether the verdict was right, and what you changed next.'))]),
     helper,
     form,
-    h('h3', {}, 'Summary by build'),
-    sumEl,
-    h('div', { class: 'scroll' }, table),
-    h('div', { class: 'row wrap' },
-      h('button', { onclick: () => download(new Blob([toCsv(entries)], { type: 'text/csv' }), 'wobble-test-log.csv') }, 'Export CSV'),
-      h('button', { onclick: () => download(new Blob([toMarkdown(entries)], { type: 'text/markdown' }), 'wobble-test-log.md') }, 'Export Markdown (for README)'),
-    ),
   );
+  if (p.readingId || p.wobbleRpm != null) requestAnimationFrame(() => { form.scrollIntoView({ block: 'start' }); f.gt.focus({ preventScroll: true }); });
 }
