@@ -156,6 +156,6 @@ all browser work used the Playwright npm package through the scripts above.
 
 ## Still open
 
-- The loose-guard demo reads 203 RPM (the DSP picks a subharmonic for that synthetic signal). This is
+- The loose-guard demo reads a wrong speed (203 or 607 RPM seen, varies with the random seed: the DSP locks onto a subharmonic of that synthetic signal). This is
   analysis behaviour, out of scope for a UI change (`src/dsp/*` untouched); the UI shows it honestly.
 - Tamil and Hindi strings added in the redesign are marked for native-speaker review in `src/i18n.ts`.
