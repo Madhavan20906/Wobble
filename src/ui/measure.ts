@@ -871,7 +871,7 @@ async function renderDemoList() {
     /* offline or missing */
   }
   if (!saved.length && !shipped.length) {
-    demoList.append(h('p', { class: 'hint' }, 'None yet. After a real check, use “Save as demo sample”. Recordings listed in public/samples/samples.json appear here too.'));
+    demoList.append(h('p', { class: 'hint' }, 'None yet. After a real check, tap “Save as demo sample” to replay it here.'));
     return;
   }
   for (const s of shipped) {

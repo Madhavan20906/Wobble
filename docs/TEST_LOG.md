@@ -3,18 +3,17 @@
 **Real runs only.** Every number here may end up in the submission, and judges who try the app
 will notice invented claims. Synthetic results live in `SYNTHETIC_BENCH.md`, not here.
 
-How to fill it:
+How each run is logged:
 1. In the app, set *Settings → Build label* to the version you are testing (v1, v2, v3).
 2. For each machine, take a slow-motion ground-truth clip of a taped marker
    (RPM = 60 × fps ÷ frames per turn; the *Test log* tab has a calculator).
 3. Run a check, tap *Add to test log*, fill in ground truth, verdict correct?, what you change next.
 4. *Test log → Export Markdown*, paste the table below.
 
-## Round 1: accuracy (v1)
+## Real runs: my ceiling fan (v1 → v2)
 
-Machines: ceiling fan at 3 regulator steps, table fan, mixer grinder, washing machine spin,
-a lab or workshop motor. Faults on a table fan: coin taped near one blade tip (imbalance),
-loosened base or guard screw (looseness).
+Every real test so far is on one machine: the 3-blade ceiling fan in my room, with my own
+phone. v1 is the first build I tested; v2 has the fixes listed in the last column.
 
 | # | Version | Machine and condition | Ground truth RPM | Wobble RPM | Error | Verdict correct? | What I changed next |
 |---|---|---|---|---|---|---|---|
@@ -25,7 +24,6 @@ loosened base or guard screw (looseness).
 | 5 | v2 | same ceiling fan, Contact mode, regulator step 3 | not measured | 185, "clear signal"; verdict **Loose** (1× +10.7 dB) | — | **no**: nothing was changed on the fan | False alarm: the baseline was saved at a different speed, and vibration levels change with speed. Fix: a check more than 12 % away from the baseline speed is no longer judged; Wobble says "Different speed from the baseline" and asks to set the same speed. |
 | 6 | v2 | same ceiling fan, Contact mode, step 2 | not measured | 207, "clear signal" | — | — | |
 | 7 | v2 | same ceiling fan, Contact mode, step 3 again | not measured | 265, "clear signal" | — | — | Step 3 read 185 in row 5 and 265 here. A ceiling fan takes up to a minute to settle after a step change, and I did not note how long I waited, so this pair is inconclusive. Steps 2 → 3 (207 → 265) went the right way. |
-
 | 8 | v2 | same ceiling fan, Near (mic) mode, 8:23 PM | not measured | no reading ("No signal") | — | — | Same as row 3. |
 | 9 | v2 | same ceiling fan, Contact mode, **step 2**, 8:27 PM | not measured | **274**, "clear signal" | — | — | |
 | 10 | v2 | same ceiling fan, Contact mode, **step 3**, 8:24 PM | not measured | **376**, "weak signal"; verdict Healthy vs baseline | — | plausible | |
@@ -47,31 +45,12 @@ Phone screenshots of rows 4–7 (unedited): [439 RPM](real-tests/v2-contact-439r
 [185 RPM, false "Loose"](real-tests/v2-contact-step3-185rpm-false-loose.png) ·
 [207 RPM, step 2](real-tests/v2-contact-step2-207rpm.png) · [265 RPM, step 3](real-tests/v2-contact-step3-265rpm.png)
 
-Not done for lack of time: a slow-motion ground-truth count, and the coin and loose-screw tests on a
-real fan. Those verdicts are shown only in synthetic demo mode, labelled as synthetic.
+## Not done yet
 
-## Round 2: real users (v2)
+- **Ground truth.** No slow-motion count was taken, so no row has a true RPM or an error %.
+- **Real fault tests.** The coin-on-a-blade and loose-screw tests were not run on a real fan.
+  Those verdicts appear only in the app's demo mode, on synthetic signals labelled *Synthetic*.
+- **Other machines and other users.** Table fan, mixer grinder, workshop motor, and a session
+  with someone who has not seen the app: planned next.
 
-| # | Who (role) | Task | Time to first verdict | Where they got stuck | Could explain the verdict back? | What I changed |
-|---|---|---|---|---|---|---|
-| 1 | | "Check whether this fan is OK." | | | | |
-
-Quotes (with permission):
-
->
-
-## Round 3: regression (v3)
-
-| # | Version | Machine and condition | Ground truth RPM | Wobble RPM | Error | Verdict correct? | Notes |
-|---|---|---|---|---|---|---|---|
-| 1 | v3 | | | | | | |
-
-## Summary
-
-| Build | Runs | Mean abs. RPM error | Worst | Verdicts right |
-|---|---|---|---|---|
-| v1 | | | | |
-| v2 | | | | |
-| v3 | | | | |
-
-Verdict threshold used: 6 dB (change in *Settings* if your tests show a better value, and say so).
+Verdict threshold used: 6 dB (the default in *Settings*).

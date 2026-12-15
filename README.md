@@ -9,7 +9,6 @@ and it works offline.
 
 - **Live app:** https://madhavan20906.github.io/Wobble/ (deployed by GitHub Actions, see *Deploy*)
 - **Code:** https://github.com/Madhavan20906/Wobble
-- **Demo video:** _add link_ (script: [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md))
 - Built for the Silicon Valley Buildathon (Nov 8 – Dec 15, 2026). Solo project.
 
 | First check | Coin on one blade | Shareable report |
@@ -18,6 +17,12 @@ and it works offline.
 
 > Screenshots come from the automated browser test (`npm run e2e`), where the "microphone" plays a
 > **synthetic** fan signal. They show the app working; they are not field measurements.
+
+**Real test, my ceiling fan, phone in contact mode:** regulator step 2 → **274 RPM**, step 3 →
+**376 RPM**, step 4 → **420 RPM** (a second check right after read 421). Every real run, failures
+included, is in [`docs/TEST_LOG.md`](docs/TEST_LOG.md).
+
+![Real ceiling fan: 274, 376 and 420 RPM at regulator steps 2, 3 and 4](docs/real-tests/ceiling-fan-steps-2-3-4.png)
 
 ## Why
 
@@ -134,8 +139,12 @@ the blade check off. Use the switches on your own recordings to show what each f
 ### Field testing: real numbers only
 
 The real test log lives in [`docs/TEST_LOG.md`](docs/TEST_LOG.md) and in the app's *Test log*
-tab (export it as Markdown and paste it there). It is empty until real runs are done: ground truth
-from slow-motion video, real machines, real users.
+tab (export it as Markdown and paste it there). So far: 12 runs on my ceiling fan. They found
+three real problems that the simulator could not: a phone mic's steep bass roll-off passing as
+peaks, my phone's 50–60 Hz motion sensor reading table fans at half speed, and a false "Loose"
+from a baseline saved at a different speed. All three are fixed and have tests. Not done yet: a
+slow-motion ground-truth count, and real coin and loose-screw tests (those verdicts are shown in
+demo mode only, on signals labelled *Synthetic*).
 
 ## Deploy
 
