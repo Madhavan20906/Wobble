@@ -100,8 +100,8 @@ Code map: `src/dsp/` (FFT, spectrum, RPM, features, verdicts, accelerometer, syn
 
 ```bash
 npm install
-npm test          # 22 tests: FFT, RPM on 7 synthetic machines, failure-mode A/B tests,
-                  # verdicts (imbalance, looseness, misalignment, bearing), accelerometer, slip
+npm test          # 25 tests: FFT, RPM on 7 synthetic machines, failure-mode A/B tests,
+                  # verdicts (imbalance, looseness, misalignment, bearing), accelerometer (50 and 60 Hz), slip
 npm run bench     # synthetic accuracy sweep → docs/SYNTHETIC_BENCH.md
 npm run build && npx vite-node scripts/make-wav.ts e2e-out && npm run e2e
                   # 15 browser checks with Chromium's fake mic playing synthetic fan WAVs
