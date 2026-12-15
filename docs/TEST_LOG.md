@@ -26,6 +26,10 @@ loosened base or guard screw (looseness).
 | 6 | v2 | same ceiling fan, Contact mode, step 2 | not measured | 207, "clear signal" | — | — | |
 | 7 | v2 | same ceiling fan, Contact mode, step 3 again | not measured | 265, "clear signal" | — | — | Step 3 read 185 in row 5 and 265 here. A ceiling fan takes up to a minute to settle after a step change, and I did not note how long I waited, so this pair is inconclusive. Steps 2 → 3 (207 → 265) went the right way. |
 
+Phone screenshots of rows 4–7 (unedited): [439 RPM](real-tests/v2-contact-439rpm-weak-healthy.png) ·
+[185 RPM, false "Loose"](real-tests/v2-contact-step3-185rpm-false-loose.png) ·
+[207 RPM, step 2](real-tests/v2-contact-step2-207rpm.png) · [265 RPM, step 3](real-tests/v2-contact-step3-265rpm.png)
+
 Not done for lack of time: a slow-motion ground-truth count, and the coin and loose-screw tests on a
 real fan. Those verdicts are shown only in synthetic demo mode, labelled as synthetic.
 

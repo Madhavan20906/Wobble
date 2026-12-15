@@ -127,6 +127,8 @@ No slow-motion count was taken, so none of these numbers has a ground truth.
 I did not get to the coin and loose-screw tests on a real fan before the deadline. Those verdicts
 are shown in demo mode on synthetic signals, labelled as synthetic everywhere they appear.
 
+Phone screenshots of these readings are in the repo under `docs/real-tests/`.
+
 The full log, every run with what I changed after it:
 https://github.com/Madhavan20906/Wobble/blob/main/docs/TEST_LOG.md
 
