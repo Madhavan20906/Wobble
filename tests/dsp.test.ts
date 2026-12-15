@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fft, ifft } from '../src/dsp/fft';
 import { welch, peakNear } from '../src/dsp/spectrum';
 import { synthMachine, synthMotion } from '../src/dsp/synth';
-import { analyze, analyzeMic } from '../src/dsp/analyze';
+import { analyze, analyzeMic, analyzeMotion } from '../src/dsp/analyze';
 import { diagnose } from '../src/dsp/verdict';
 import { computeSlip, detectRpm } from '../src/dsp/rpm';
 import { rng } from '../src/dsp/synth';
@@ -187,4 +187,17 @@ describe('mic bass slope', () => {
     }
     expect(readings).toEqual([]);
   });
+});
+
+describe('contact mode at a phone motion rate', () => {
+  // Phones deliver motion events at 50–60 Hz, so a table fan's 1× (about
+  // 16.6 Hz at 1,000 RPM) is the only harmonic below Nyquist. The comb search
+  // used to stop at Nyquist/2 and read such a fan at half speed.
+  for (const rate of [50, 60]) {
+    it(`reads a 1,000 RPM table fan at ${rate} Hz, not half of it`, () => {
+      const a = analyzeMotion(synthMotion(16.62, rate, 8), { type: 'fan', blades: 3 });
+      expect(a?.rpm.found).toBe(true);
+      expect(Math.abs(a!.rpm.rpm - 997)).toBeLessThan(10);
+    });
+  }
 });

@@ -343,7 +343,10 @@ export function detectRpm(spec: Spectrum, opts: RpmOptions): RpmResult {
   } else {
     // Without the blade check a fan is searched like any machine over 2–100 Hz,
     // which is how blade-pass gets mistaken for rotation (kept for A/B tests).
-    const hi = Math.min(B ? Math.max(opts.fmax, 100) : opts.fmax, nyq / 2);
+    // Two harmonics must fit below Nyquist, unless one is enough (the
+    // accelerometer, whose 50–60 Hz rate leaves room for only the 1× of a
+    // table fan: capping at Nyquist/2 there read such a fan at half speed).
+    const hi = Math.min(B ? Math.max(opts.fmax, 100) : opts.fmax, ctx.minHarmonics <= 1 ? nyq : nyq / 2);
     const g = searchComb(ctx, opts.fmin, hi, maxHz);
     score = g.score;
     f0 = refine(ctx, g.c, maxHz);
