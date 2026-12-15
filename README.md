@@ -15,7 +15,7 @@ No sensors to buy, nothing to install, works offline. English, தமிழ், 
 ![29 unit tests](https://img.shields.io/badge/unit%20tests-29%20passing-2ea44f)
 ![15 browser checks](https://img.shields.io/badge/browser%20checks-15%20passing-2ea44f)
 ![No runtime libraries](https://img.shields.io/badge/runtime%20dependencies-0-blue)
-![MIT](https://img.shields.io/badge/license-MIT-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 <a href="https://youtu.be/IITeNEWt-GU"><img src="docs/gallery/video-cover.png" width="820" alt="Watch the Wobble demo video: real ceiling fan readings 274, 376 and 420 RPM"></a>
 
@@ -273,4 +273,4 @@ Madhavan P, solo: design, signal processing, app, testing, video.
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2026 Madhavan P. Free to use, modify and share; see [`LICENSE`](LICENSE) for the full text.
