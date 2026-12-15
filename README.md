@@ -11,6 +11,19 @@ and it works offline.
 - **Code:** https://github.com/Madhavan20906/Wobble
 - Built for the Silicon Valley Buildathon (Nov 8 – Dec 15, 2026). Solo project.
 
+### Try it in 30 seconds (laptop is fine)
+
+1. Open the [live app](https://madhavan20906.github.io/Wobble/) and open **Demo mode and audio files**.
+2. Tap **Synthetic: healthy table fan**. It reads about 1218 RPM and saves that check as the healthy baseline.
+3. Tap **Synthetic: coin taped to one blade**: *Heavier on one side (imbalance)*.
+   Then **Synthetic: loose guard**: *Something is loose*.
+4. Tap **Synthetic: same fan, lower speed**: Wobble refuses to judge (*Different speed from the
+   baseline*). This is the fix for a false alarm from a real test (below).
+5. On a phone, try a real fan: **Near** for table fans, **On the machine** (phone laid flat on or
+   under it) for ceiling fans.
+
+Demo signals are synthetic and labelled *Synthetic* everywhere they appear.
+
 | First check | Coin on one blade | Shareable report |
 |---|---|---|
 | ![](docs/screenshots/01-first-check.png) | ![](docs/screenshots/02-coin-imbalance.png) | ![](docs/screenshots/03-report.png) |
@@ -24,6 +37,18 @@ included, is in [`docs/TEST_LOG.md`](docs/TEST_LOG.md).
 
 ![Real ceiling fan: 274, 376 and 420 RPM at regulator steps 2, 3 and 4](docs/real-tests/ceiling-fan-steps-2-3-4.png)
 
+## How testing shaped it
+
+| Test | What happened | What changed |
+|---|---|---|
+| Synthetic sweep, 45 runs | A 720 RPM motor read **5040 RPM**; 180 RPM ceiling fans were **not found** | Decaying harmonic weights; 20th-percentile noise floor. Worst error now **0.37 %** |
+| Real ceiling fan, phone mic (v1) | Read 141 RPM, "clear signal". Checking it showed that ripple on a phone mic's steep bass roll-off can pass as 15–20 dB peaks | Peaks must stand 6 dB above their shoulders. Now the mic says **No signal** on this fan, which is right: a ceiling fan turns too slowly for a phone mic |
+| Real fan, contact mode (v1) | My phone's motion sensor runs at only **50–60 Hz**, so table fans read at half speed | Search up to the sensor's limit. Simulated: 90 of 360 cases wrong before, 0 after |
+| Real fan, contact mode (v2) | A **false "Loose"** with nothing changed: the baseline was saved at a different speed | Checks more than 12 % from the baseline speed are not judged |
+| Contact mode (v2), regulator steps 2 → 3 → 4 | **274 → 376 → 420 RPM**; two checks in a row 1 RPM apart | Kept |
+
+Each fix has an automated test, and every real run is in [`docs/TEST_LOG.md`](docs/TEST_LOG.md).
+
 ## Why
 
 Mechanics, fan repairers, lab assistants and small-workshop maintenance staff diagnose motors,
@@ -34,8 +59,8 @@ hostel can justify, so faults are found only when something breaks. Every phone 
 ## What it does
 
 1. **Pick the machine** (fan, motor, grinder, other; blade count for fans).
-2. **Check (8 s):** hold the phone near the machine (*Near* mode), or lay it on the machine body
-   (*Contact* mode: microphone and accelerometer record together).
+2. **Check (8 s):** hold the phone near the machine (**Near**), or lay it on or under the machine
+   (**On the machine**, also called contact mode: microphone and accelerometer record together).
 3. **Read the result:** RPM, a live spectrum with 1×, 2×…, blade-pass (BP) and mains-hum peaks
    labelled, and a plain-language verdict with the numbers underneath.
 4. **Save a healthy baseline.** Every later check is compared to it ("1× vibration up 9 dB since
@@ -88,8 +113,9 @@ subtracting the change in noise floor so a different phone distance does not loo
 | 2–10 kHz energy up ≥ T and kurtosis up | Possible bearing wear: get it checked |
 | no baseline yet | Reading + hints, "save a baseline when it's healthy" |
 
-**Contact mode.** Android Chrome delivers motion events at roughly 60–200 Hz. Wobble measures the
-actual rate, so at 100 Hz it can see rotation up to 50 Hz (3000 RPM).
+**Contact mode.** Phones deliver motion events at roughly 50–200 Hz (mine: 50–60 Hz). Wobble
+measures the actual rate and searches up to that limit, so at 60 Hz it can read rotation up to
+30 Hz (1800 RPM), and at 100 Hz up to 50 Hz (3000 RPM).
 
 **Motion Lens.** 192×144 grayscale frames → 2×2 block average + 3×3 blur → ideal temporal
 band-pass per pixel (FFT) around the target frequency → ×α → bilinear upsample → added back.
@@ -139,12 +165,10 @@ the blade check off. Use the switches on your own recordings to show what each f
 ### Field testing: real numbers only
 
 The real test log lives in [`docs/TEST_LOG.md`](docs/TEST_LOG.md) and in the app's *Test log*
-tab (export it as Markdown and paste it there). So far: 12 runs on my ceiling fan. They found
-three real problems that the simulator could not: a phone mic's steep bass roll-off passing as
-peaks, my phone's 50–60 Hz motion sensor reading table fans at half speed, and a false "Loose"
-from a baseline saved at a different speed. All three are fixed and have tests. Not done yet: a
-slow-motion ground-truth count, and real coin and loose-screw tests (those verdicts are shown in
-demo mode only, on signals labelled *Synthetic*).
+tab (export it as Markdown and paste it there). So far: 12 runs on my ceiling fan; what they
+found is in *How testing shaped it* above. Not done yet: a slow-motion ground-truth count, and
+real coin and loose-screw tests (those verdicts are shown in demo mode only, on signals labelled
+*Synthetic*).
 
 ## Deploy
 
@@ -164,7 +188,8 @@ use the deployed URL, or `npx vite --host` with a tunnel.
   (or the blade-pass tone), not the 1× tone itself.
 - Some browsers keep voice processing on; Wobble checks `getSettings()` and warns. Chrome on
   Android is the reference.
-- Accelerometer rate (60–200 Hz) caps contact-mode speed at half the rate.
+- Accelerometer rate (50–200 Hz, phone-dependent) caps contact-mode speed at half the rate.
+- A phone mic cannot hear a ceiling fan's slow rotation; use **On the machine** for ceiling fans.
 - Motion Lens only shows motion below half the camera frame rate.
 - Verdicts are rules of thumb, not a certified diagnosis.
 
