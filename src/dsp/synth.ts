@@ -1,3 +1,4 @@
+import { highpass } from './features';
 /**
  * Synthetic machine sounds / vibrations.
  *
@@ -31,6 +32,14 @@ export interface SynthOptions {
   mainsHarmonics?: number;
   /** White noise RMS. */
   noise?: number;
+  /**
+   * Real-phone effects (all optional, off by default):
+   * pink room noise RMS, fan air turbulence (brown, low-frequency heavy) RMS,
+   * and the phone mic's bass cut-off (4th-order high-pass at this frequency).
+   */
+  roomNoise?: number;
+  turbulence?: number;
+  micHighpassHz?: number;
   /** Overall gain (dB), e.g. to mimic a different phone distance. */
   gainDb?: number;
   /** Relative speed wander (e.g. 0.002 = ±0.2 %). */
@@ -93,6 +102,12 @@ export function synthMachine(o: SynthOptions): Float32Array {
   const mainsAmp = o.mainsAmp ?? 0;
   const mainsH = o.mainsHarmonics ?? 3;
   const noise = o.noise ?? 0.002;
+  const room = o.roomNoise ?? 0;
+  const turb = o.turbulence ?? 0;
+  let p0 = 0;
+  let p1 = 0;
+  let p2 = 0;
+  let brown = 0;
   const bearing = o.bearing ?? 0;
   const bpfo = 3.57; // outer-race defect order for a typical small bearing
   let nextImpact = 0;
@@ -120,7 +135,24 @@ export function synthMachine(o: SynthOptions): Float32Array {
       ring *= Math.exp(-1 / (sr * 0.0015));
     }
     s += noise * gauss(r);
+    if (room) {
+      // Paul Kellet's economy pink-noise filter
+      const w = gauss(r);
+      p0 = 0.99765 * p0 + w * 0.099046;
+      p1 = 0.963 * p1 + w * 0.2965164;
+      p2 = 0.57 * p2 + w * 1.0526913;
+      s += room * 0.25 * (p0 + p1 + p2 + w * 0.1848);
+    }
+    if (turb) {
+      brown = 0.995 * brown + gauss(r) * 0.1;
+      s += turb * brown;
+    }
     out[i] = s * g;
+  }
+  if (o.micHighpassHz) {
+    let y = highpass(out, sr, o.micHighpassHz);
+    y = highpass(y, sr, o.micHighpassHz);
+    for (let i = 0; i < n; i++) out[i] = y[i];
   }
   return out;
 }

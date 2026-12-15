@@ -1,6 +1,6 @@
 // Tiny promise wrapper around IndexedDB. All data stays on the phone.
 import type { Features } from '../dsp/features';
-import type { MachineType } from '../dsp/machines';
+import type { FanKind, MachineType } from '../dsp/machines';
 import type { VerdictKey } from '../dsp/verdict';
 
 export interface Machine {
@@ -8,6 +8,8 @@ export interface Machine {
   name: string;
   type: MachineType;
   blades?: number;
+  /** Fans only; older machines have none and use the wide fan range. */
+  fanKind?: FanKind;
   createdAt: number;
   baselineId: string | null;
 }

@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { h, clear, fmtDate, toast, sheet, appendAll } from './dom';
 import { drawHistory, drawSpectrum, type SeriesPoint } from './plot';
 import { go } from './nav';
+import { FAN_KINDS, FAN_KIND_LABEL, type FanKind } from '../dsp/machines';
 import { glyph, mark, markKind } from './glyphs';
 import { machineSpec, STAMP } from './measure';
 
@@ -72,6 +73,10 @@ async function renderDetail(root: HTMLElement, m: Machine) {
   const specTitle = h('span', { class: 'label' }, '');
   const name = h('input', { value: m.name }) as HTMLInputElement;
   const blades = h('input', { type: 'number', min: '2', max: '12', value: m.blades ?? '' }) as HTMLInputElement;
+  const kind = h('select', {},
+    m.fanKind ? null : h('option', { value: '', selected: true }, 'Not set (wide range)'),
+    ...FAN_KINDS.map((k) => h('option', { value: k, selected: m.fanKind === k }, FAN_KIND_LABEL[k])),
+  ) as HTMLSelectElement;
   let shownSpec: Reading | null = rs[rs.length - 1] ?? null;
 
   const showSpec = (r: Reading | null) => {
@@ -147,6 +152,7 @@ async function renderDetail(root: HTMLElement, m: Machine) {
       h('summary', {}, 'Edit machine'),
       h('div', { class: 'grid2' },
         h('label', {}, 'Name', name),
+        m.type === 'fan' ? h('label', {}, 'Kind of fan', kind) : null,
         m.type === 'fan' ? h('label', {}, 'Blades', blades) : null,
       ),
       h('div', { class: 'row' },
@@ -154,7 +160,10 @@ async function renderDetail(root: HTMLElement, m: Machine) {
           class: 'primary',
           onclick: async () => {
             m.name = name.value.trim() || m.name;
-            if (m.type === 'fan') m.blades = Math.max(2, Math.min(12, parseInt(blades.value) || m.blades || 3));
+            if (m.type === 'fan') {
+              m.blades = Math.max(2, Math.min(12, parseInt(blades.value) || m.blades || 3));
+              if (kind.value) m.fanKind = kind.value as FanKind;
+            }
             await put('machines', m);
             toast('Saved');
             emitChange();

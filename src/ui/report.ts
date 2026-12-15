@@ -131,7 +131,7 @@ export async function renderReport(r: ReportInput): Promise<Blob> {
   g.font = `800 56px ${DISPLAY}`;
   fitText(g, r.machine.name.toUpperCase(), M + 50, npY + 62, W - 2 * M - 100);
   g.font = `400 21px ${MONO}`;
-  const spec = [TYPE[r.machine.type] ?? r.machine.type.toUpperCase(), r.machine.blades ? `${r.machine.blades} BLADES` : null, r.baseline ? `BASELINE ${day(r.baseline.at).toUpperCase()}` : 'NO BASELINE'].filter(Boolean).join('  ·  ');
+  const spec = [r.machine.type === 'fan' && r.machine.fanKind ? `${r.machine.fanKind.toUpperCase()} FAN` : TYPE[r.machine.type] ?? r.machine.type.toUpperCase(), r.machine.blades ? `${r.machine.blades} BLADES` : null, r.baseline ? `BASELINE ${day(r.baseline.at).toUpperCase()}` : 'NO BASELINE'].filter(Boolean).join('  ·  ');
   g.fillText(spec, M + 50, npY + 96);
 
   // speed

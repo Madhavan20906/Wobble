@@ -19,3 +19,27 @@ export const PROFILES: Record<MachineType, MachineProfile> = {
 };
 
 export const MACHINE_TYPES: MachineType[] = ['fan', 'motor', 'grinder', 'other'];
+
+/**
+ * Fans differ by an order of magnitude in speed, so knowing the kind narrows
+ * the search a lot and rules out impossible answers (a 350 RPM ceiling fan
+ * read as 1749 RPM, a 1200 RPM table fan read as 2407 RPM).
+ * Ranges are generous around typical nameplate speeds.
+ */
+export type FanKind = 'table' | 'ceiling' | 'exhaust';
+export const FAN_KINDS: FanKind[] = ['table', 'ceiling', 'exhaust'];
+export const FAN_KIND_LABEL: Record<FanKind, string> = {
+  table: 'Table / pedestal / wall',
+  ceiling: 'Ceiling',
+  exhaust: 'Exhaust / cooler',
+};
+export const FAN_PROFILES: Record<FanKind, MachineProfile> = {
+  table: { fmin: 8, fmax: 27, maxHarmonicHz: 1500 }, // 480–1620 RPM
+  ceiling: { fmin: 1.5, fmax: 7.5, maxHarmonicHz: 1500 }, // 90–450 RPM
+  exhaust: { fmin: 10, fmax: 48, maxHarmonicHz: 2000 }, // 600–2880 RPM
+};
+
+/** Search range for a machine: the fan kind's range when known, else the type's. */
+export function profileFor(type: MachineType, fanKind?: FanKind): MachineProfile {
+  return type === 'fan' && fanKind && FAN_PROFILES[fanKind] ? FAN_PROFILES[fanKind] : PROFILES[type];
+}

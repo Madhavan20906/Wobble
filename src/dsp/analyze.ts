@@ -2,7 +2,7 @@ import { Spectrum, noiseFloor, welch } from './spectrum';
 import { RpmResult, SlipInfo, computeSlip, detectRpm } from './rpm';
 import { Features, extractFeatures } from './features';
 import { MotionSample, MotionSpectrum, motionSpectrum, sensorsAgree } from './accel';
-import { MachineType, PROFILES } from './machines';
+import { FanKind, MachineType, profileFor } from './machines';
 
 export interface AnalysisSettings {
   mainsHz: number;
@@ -13,6 +13,24 @@ export interface AnalysisSettings {
 export interface MachineInfo {
   type: MachineType;
   blades?: number;
+  /** Fans only: narrows the speed search to that kind of fan. */
+  fanKind?: FanKind;
+  /** Rotation frequency (Hz) of this machine's baseline, if it has one. */
+  baselineHz?: number;
+}
+
+/**
+ * Loose parts and blade-pass patterns add tones at ½× and ⅓×, so the comb can
+ * fit half or a third of the real speed. When the baseline speed is known and
+ * the first answer is missing or sits at ½ or ⅓ of it, search again within
+ * ±8 % of the baseline and keep that answer if it is found.
+ */
+export function nearBaseline(first: RpmResult, baselineHz: number | undefined, retry: (fmin: number, fmax: number) => RpmResult | null): RpmResult {
+  if (!baselineHz || !(baselineHz > 0)) return first;
+  const subMultiple = first.found && [2, 3].some((n) => Math.abs(first.f0 * n - baselineHz) / baselineHz < 0.04);
+  if (first.found && !subMultiple) return first;
+  const again = retry(baselineHz * 0.92, baselineHz * 1.08);
+  return again?.found ? again : first;
 }
 
 export interface SensorAnalysis {
@@ -37,9 +55,9 @@ export const MIC_MIN_HZ = 15;
 export function analyzeMic(samples: Float32Array, sampleRate: number, m: MachineInfo, s: AnalysisSettings): SensorAnalysis {
   const nfft = sampleRate > 30000 ? 32768 : 16384;
   const spec = welch(samples, sampleRate, nfft, 0.5);
-  const prof = PROFILES[m.type];
+  const prof = profileFor(m.type, m.fanKind);
   const floor = noiseFloor(spec, Math.min(sampleRate / 2, 12000));
-  const rpm = detectRpm(spec, {
+  const opts = {
     ...prof,
     mainsHz: s.mainsHz,
     mainsRejection: s.mainsRejection,
@@ -48,7 +66,8 @@ export function analyzeMic(samples: Float32Array, sampleRate: number, m: Machine
     minHz: MIC_MIN_HZ,
     prominence: true,
     floor,
-  });
+  };
+  const rpm = nearBaseline(detectRpm(spec, opts), m.baselineHz, (fmin, fmax) => detectRpm(spec, { ...opts, fmin, fmax }));
   const features = rpm.found
     ? extractFeatures(spec, floor, rpm.f0, {
         mainsHz: s.mainsRejection ? rpm.mainsEstimateHz ?? s.mainsHz : 0,
@@ -62,10 +81,10 @@ export function analyzeMic(samples: Float32Array, sampleRate: number, m: Machine
 export function analyzeMotion(motion: MotionSample[], m: MachineInfo): (SensorAnalysis & { motion: MotionSpectrum }) | null {
   const ms = motionSpectrum(motion);
   if (!ms) return null;
-  const prof = PROFILES[m.type];
+  const prof = profileFor(m.type, m.fanKind);
   const fmax = Math.min(prof.fmax, ms.nyquist * 0.9);
   if (fmax <= prof.fmin) return null;
-  const rpm = detectRpm(ms.spec, {
+  const opts = {
     fmin: Math.max(prof.fmin, 1),
     fmax,
     maxHarmonicHz: ms.nyquist * 0.96,
@@ -73,7 +92,10 @@ export function analyzeMotion(motion: MotionSample[], m: MachineInfo): (SensorAn
     mainsRejection: false,
     bladeCheck: false,
     minHarmonics: 1,
-  });
+  };
+  const rpm = nearBaseline(detectRpm(ms.spec, opts), m.baselineHz, (lo, hi) =>
+    hi <= ms.nyquist * 0.9 ? detectRpm(ms.spec, { ...opts, fmin: lo, fmax: hi }) : null,
+  );
   const floor = rpm.floor;
   const features = rpm.found ? extractFeatures(ms.spec, floor, rpm.f0, { mainsHz: 0 }) : null;
   return { spec: ms.spec, rpm, features, motion: ms };

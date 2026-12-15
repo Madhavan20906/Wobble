@@ -2,7 +2,7 @@ import { state, currentMachine, createMachine, refreshMachines, updateSettings, 
 import { analyze, compactSpectrum, plotMaxHz, type MachineInfo } from '../dsp/analyze';
 import { quickSpectrum, type Spectrum } from '../dsp/spectrum';
 import { diagnose, type Verdict, type VerdictKey } from '../dsp/verdict';
-import { MACHINE_TYPES, type MachineType } from '../dsp/machines';
+import { FAN_KINDS, FAN_KIND_LABEL, MACHINE_TYPES, type FanKind, type MachineType } from '../dsp/machines';
 import { synthMachine } from '../dsp/synth';
 import { ORDERS } from '../dsp/features';
 import { decodeFile, encodeWav, micSupported, recordMic } from '../audio/capture';
@@ -64,11 +64,12 @@ export const STAMP: Record<VerdictKey, string> = {
 const TYPE_LABEL: Record<MachineType, string> = { fan: 'Fan', motor: 'Motor', grinder: 'Mixer grinder', other: 'Other' };
 
 export function machineInfo(m: Machine | null): MachineInfo {
-  return m ? { type: m.type, blades: m.blades } : { type: 'other' };
+  return m ? { type: m.type, blades: m.blades, fanKind: m.fanKind } : { type: 'other' };
 }
 
 export function machineSpec(m: Machine): string {
-  return `${TYPE_LABEL[m.type]}${m.blades ? ` · ${m.blades} blades` : ''}`;
+  const kind = m.type === 'fan' && m.fanKind ? `${FAN_KIND_LABEL[m.fanKind].split(' /')[0]} fan` : TYPE_LABEL[m.type];
+  return `${kind}${m.blades ? ` · ${m.blades} blades` : ''}`;
 }
 
 function redrawPlot() {
@@ -296,7 +297,12 @@ function newMachineForm(cancellable = false): HTMLElement {
   const type = h('select', {}, ...MACHINE_TYPES.map((x) => h('option', { value: x }, TYPE_LABEL[x]))) as HTMLSelectElement;
   const blades = h('input', { type: 'number', min: '2', max: '12', value: '3', inputmode: 'numeric' }) as HTMLInputElement;
   const bladeWrap = h('label', {}, 'Blades', blades);
-  type.onchange = () => (bladeWrap.hidden = type.value !== 'fan');
+  const kind = h('select', {}, ...FAN_KINDS.map((k) => h('option', { value: k }, FAN_KIND_LABEL[k]))) as HTMLSelectElement;
+  const kindWrap = h('label', {}, 'Kind of fan', kind);
+  type.onchange = () => {
+    bladeWrap.hidden = type.value !== 'fan';
+    kindWrap.hidden = type.value !== 'fan';
+  };
   return h(
     'form',
     {
@@ -308,6 +314,7 @@ function newMachineForm(cancellable = false): HTMLElement {
           name: name.value.trim() || `My ${TYPE_LABEL[tp].toLowerCase()}`,
           type: tp,
           blades: tp === 'fan' ? Math.max(2, Math.min(12, parseInt(blades.value) || 3)) : undefined,
+          fanKind: tp === 'fan' ? (kind.value as FanKind) : undefined,
         });
         state.analysis = null;
         shown = null;
@@ -320,9 +327,10 @@ function newMachineForm(cancellable = false): HTMLElement {
     h('div', { class: 'grid2' },
       h('label', {}, 'Name', name),
       h('label', {}, 'Type', type),
+      kindWrap,
       bladeWrap,
     ),
-    h('p', { class: 'hint' }, 'The blade count lets Wobble tell the blade-pass tone from the rotation speed.'),
+    h('p', { class: 'hint' }, 'The kind of fan sets the speed range to search; the blade count lets Wobble tell the blade-pass tone from the rotation speed.'),
     h('div', { class: 'row' },
       h('button', { type: 'submit', class: 'primary' }, glyph('plus', 20), 'Add machine'),
       cancellable ? h('button', { type: 'button', onclick: () => renderMeasure(root) }, 'Cancel') : null,
@@ -335,7 +343,7 @@ function newMachineForm(cancellable = false): HTMLElement {
 
 async function ensureMachine(): Promise<Machine> {
   let m = currentMachine();
-  if (!m) m = await createMachine({ name: 'My fan', type: 'fan', blades: 3 });
+  if (!m) m = await createMachine({ name: 'My fan', type: 'fan', blades: 3, fanKind: 'table' });
   return m;
 }
 
@@ -476,9 +484,10 @@ export async function finish(cap: LastCapture, opts: { machine?: Machine; keepRe
     qualityEl.textContent = t('ui.analysing');
   }
   await new Promise((r) => setTimeout(r, 20));
-  const a = analyze(cap.audio, cap.motion, machineInfo(m), state.settings);
-  state.analysis = a;
   const base = await baselineFor(m);
+  const baseRpm = base && base.id !== opts.keepReadingId ? base.rpm ?? base.accRpm : null;
+  const a = analyze(cap.audio, cap.motion, { ...machineInfo(m), baselineHz: baseRpm ? baseRpm / 60 : undefined }, state.settings);
+  state.analysis = a;
   const useMic = !!a.mic?.rpm.found || !a.acc?.rpm.found;
   const cur = useMic ? a.mic?.features ?? null : a.acc?.features ?? null;
   const baseF = base ? (useMic ? base.features : base.accFeatures) : null;
@@ -545,6 +554,7 @@ function buildTag(v: Verdict, m: Machine | null, r: Reading, base: Reading | nul
     h('p', {}, t(`v.${v.key}.body`, vars)),
     lang !== 'en' ? h('p', { class: 'en-sub', lang: 'en' }, t(`v.${v.key}.title`, vars, 'en')) : null,
     disagrees(r, base) ? h('p', { class: 'disagree' }, mark('fault', 16), `Speed ${Math.round(r.rpm!)} RPM is far from the baseline's ${Math.round(base!.rpm!)} RPM. It may have locked onto a different peak: check again before acting.`) : null,
+    m?.type === 'fan' && !m.fanKind ? h('p', { class: 'disagree' }, mark('fault', 16), 'Kind of fan not set, so Wobble searches a wide speed range and can lock onto the wrong peak. Set it in Machines → Edit (table, ceiling or exhaust) for a more reliable reading.') : null,
     v.findings.length > 1 && !neutral ? h('p', { class: 'also' }, 'Also: ' + v.findings.slice(1).map((k) => t(`v.${k}.title`, vars)).join(' · ')) : null,
     v.key === 'no-baseline' && v.hints.length
       ? h('ul', { class: 'hints' }, ...v.hints.map((hn) => h('li', {}, t(`h.${hn.key}`, { v: hn.value.toFixed(hn.key === 'many-harmonics' ? 0 : 1) }))))
@@ -785,7 +795,7 @@ function toggle(label: string, on: boolean, set: (on: boolean) => void) {
 async function demoMachine(): Promise<Machine> {
   await refreshMachines();
   let m = state.machines.find((x) => x.name === 'Demo table fan (synthetic)');
-  if (!m) m = await createMachine({ name: 'Demo table fan (synthetic)', type: 'fan', blades: 3 });
+  if (!m) m = await createMachine({ name: 'Demo table fan (synthetic)', type: 'fan', blades: 3, fanKind: 'table' });
   updateSettings({ lastMachineId: m.id });
   return m;
 }
@@ -831,7 +841,7 @@ async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose') {
 interface SampleManifestEntry {
   file: string;
   name: string;
-  machine: { type: MachineType; blades?: number };
+  machine: { type: MachineType; blades?: number; fanKind?: FanKind };
 }
 
 async function renderDemoList() {
@@ -855,7 +865,7 @@ async function renderDemoList() {
           const res = await fetch(`samples/${s.file}`);
           const a = await decodeFile(await res.blob());
           let m = state.machines.find((x) => x.name === `Sample: ${s.name}`);
-          if (!m) m = await createMachine({ name: `Sample: ${s.name}`, type: s.machine.type, blades: s.machine.blades });
+          if (!m) m = await createMachine({ name: `Sample: ${s.name}`, type: s.machine.type, blades: s.machine.blades, fanKind: s.machine.fanKind });
           await finish({ audio: a, motion: null, source: 'file', label: `recorded sample: ${s.name}`, warnings: [] }, { machine: m });
         },
       }, glyph('play', 18), `${s.name} (recorded)`),
