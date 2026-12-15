@@ -67,7 +67,7 @@ export function analyzeMic(samples: Float32Array, sampleRate: number, m: Machine
     prominence: true,
     floor,
   };
-  const rpm = nearBaseline(detectRpm(spec, opts), m.baselineHz, (fmin, fmax) => detectRpm(spec, { ...opts, fmin, fmax }));
+  const rpm = nearBaseline(detectRpm(spec, opts), m.baselineHz, (fmin, fmax) => detectRpm(spec, { ...opts, fmin, fmax, blades: undefined }));
   const features = rpm.found
     ? extractFeatures(spec, floor, rpm.f0, {
         mainsHz: s.mainsRejection ? rpm.mainsEstimateHz ?? s.mainsHz : 0,

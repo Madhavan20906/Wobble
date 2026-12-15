@@ -802,8 +802,22 @@ async function demoMachine(): Promise<Machine> {
   return m;
 }
 
+let demoBusy = false;
+
 async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose' | 'slower') {
   if (abort) return toast('Stop the recording first.');
+  // One demo at a time: overlapping runs could create two demo fans or check
+  // against a baseline that is still being saved.
+  if (demoBusy) return;
+  demoBusy = true;
+  try {
+    await runSynthDemoOnce(kind);
+  } finally {
+    demoBusy = false;
+  }
+}
+
+async function runSynthDemoOnce(kind: 'healthy' | 'coin' | 'loose' | 'slower') {
   const prevId = currentMachine()?.id;
   const m = await demoMachine();
   if (prevId !== m.id || !root.querySelector('.nameplate')) {

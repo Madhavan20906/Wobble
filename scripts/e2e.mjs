@@ -119,7 +119,9 @@ try {
   await page.goto(URL + '#measure');
   await page.click('details.demo summary');
   await page.click('text=Synthetic: healthy table fan');
-  await page.waitForSelector('.verdict h2');
+  // The first healthy demo saves a baseline and re-checks against it; demo
+  // buttons are ignored until it is done, so wait for the final verdict.
+  await page.waitForFunction(() => /healthy/i.test(document.querySelector('.verdict:not(.leaving) h2')?.textContent ?? ''), null, { timeout: 15000 });
   await page.click('text=Synthetic: loose guard');
   await page.waitForFunction(() => /loose/i.test(document.querySelector('.verdict h2')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
   const lv = await page.textContent('.verdict h2');

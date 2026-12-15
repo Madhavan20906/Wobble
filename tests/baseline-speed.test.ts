@@ -13,10 +13,13 @@ const gen = (seed: number, extra: Record<string, number>, m: Parameters<typeof a
 describe('speed anchored to the baseline', () => {
   const base = gen(100, {}, fan);
   it('loose fan reads full speed and looseness when the baseline speed is known', () => {
-    for (let seed = 1; seed <= 6; seed++) {
-      const c = gen(seed, { loosenessDb: -6 }, { ...fan, baselineHz: base.rpm.f0 });
+    // 30 seeds: with 6, a 1-in-6 miss in the blade-pass retry went unseen.
+    for (let seed = 1; seed <= 30; seed++) {
+      // Same small speed spread as the in-app demo (±0.05 Hz around 20.3 Hz).
+      const f0 = 20.25 + ((seed * 7) % 11) * 0.01;
+      const c = gen(seed, { loosenessDb: -6, f0 }, { ...fan, baselineHz: base.rpm.f0 });
       expect(c.rpm.found).toBe(true);
-      expect(Math.abs(c.rpm.f0 - 20.3)).toBeLessThan(0.3);
+      expect(Math.abs(c.rpm.f0 - f0)).toBeLessThan(0.3);
       expect(diagnose(c.features, base.features, { threshold: 6, found: true }).key).toBe('looseness');
     }
   });
