@@ -18,8 +18,11 @@ loosened base or guard screw (looseness).
 
 | # | Version | Machine and condition | Ground truth RPM | Wobble RPM | Error | Verdict correct? | What I changed next |
 |---|---|---|---|---|---|---|---|
-| 1 | v1 | | | | | | |
-| 2 | v1 | | | | | | |
+| 1 | v1 | 3-blade table fan, Near (mic) mode, phone standing on my bed next to the fan | not measured | 141, shown as "clear signal" | far too low (a table fan turns roughly 900–1400 RPM) | no | Found why: a phone mic's bass falls away steeply below ~60 Hz, and ordinary ripple on that slope passed as 15–20 dB peaks. Mic peaks must now stand 6 dB above their own shoulders, and blade-pass combs under ~5.9 Hz are no longer tried. New test: a noise-only steep-slope spectrum gives no reading (before: 6 readings in 20 seeds). Commit 394d04a |
+| 2 | v1 | same table fan, Contact mode, same spot | not measured | about half the true speed (exact reading not noted) | about −50 % | no | Found why: my phone delivers motion events at only 50–60 Hz, so the fan's 1× (≈16.6 Hz at 1000 RPM) is the only harmonic the accelerometer sees, and the search stopped at half the sampling limit, so only the half-speed answer was possible. It now searches up to the limit when one harmonic is allowed. Simulated sweep: 90 of 360 cases wrong before, 0 after. Commit 5f2e241 |
+| 3 | v2 | same fan, same spot, Near mode (re-test after both fixes) | ⚠ to do | ⚠ to do | | | |
+| 4 | v2 | same fan, Contact mode with the phone on the fan's base (not the bed) | ⚠ to do | ⚠ to do | | | |
+| 5 | v2 | same fan, healthy → save baseline → coin on one blade → coin removed | | ⚠ to do | | ⚠ to do | |
 
 ## Round 2: real users (v2)
 

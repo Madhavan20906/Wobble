@@ -100,10 +100,22 @@ speed wander) and swept 45 runs from 180 to 20,000 RPM. It caught two real bugs:
 After both fixes the worst simulated error is **0.37 %**. Each fix also has an on/off switch in
 the app, so anyone can re-analyze the same recording with it disabled and see what it does.
 
-**Real machines.** ⚠ FILL after round 1: "I tested on [N] machines (ceiling fan at 3 speeds,
-table fan, mixer grinder, washing machine, …) against slow-motion ground truth (240 fps,
-RPM = 60 × fps ÷ frames per turn). [What went wrong first and what I changed.] Speed error went
-from [a] % in v1 to [b] % in v2. A coin taped to one blade raised the 1× peak by [N] dB."
+**Real machines.** My first real test (v1) was my 3-blade table fan, with the phone standing on
+my bed next to it. Both modes failed, and both failures changed the app:
+
+- **Near (mic) mode read 141 RPM and called it a "clear signal".** A table fan turns roughly
+  900–1400 RPM. The cause: a phone microphone's bass falls away steeply below about 60 Hz, and
+  ordinary ripple on that slope passed as 15–20 dB peaks. The fix: a peak must now stand 6 dB
+  above its own shoulders, and comb spacings too fine to resolve are no longer tried. A new test
+  feeds pure noise with that slope and expects no reading (before the fix: 6 readings in 20 runs).
+- **Contact mode read about half the true speed.** My phone delivers motion events at only
+  50–60 Hz, not the 100+ Hz I had designed for, so the fan's rotation tone is the only harmonic
+  the accelerometer can see, and the search stopped too early to reach it. The fix: search up to
+  the sensor's limit when one harmonic is enough. Simulated check: 90 of 360 cases wrong before,
+  0 after.
+
+⚠ FILL after the v2 re-test: "On the same fan, v2 reads [X] RPM (slow-motion count: [Y] RPM).
+A coin taped to one blade raised the 1× peak by [N] dB and the verdict changed to imbalance."
 
 ⚠ FILL after round 2 (or delete): "[N] people who had never seen it tried it with no
 instructions. [Where they got stuck and what I changed.]"
@@ -117,7 +129,9 @@ instructions. [Where they got stuck and what I changed.]"
   measures slow machines through their harmonics and blade-pass tone instead of the rotation tone itself.
 - Indian mains hum sits at 50 Hz, right where a 3000 RPM motor would be. Telling electrical hum
   from rotation needed its own step.
-- ⚠ FILL: anything that went wrong in real tests.
+- My first real test failed in both modes: the mic read a table fan at 141 RPM with full
+  confidence, and contact mode read it at half speed. Both causes were things the simulator could
+  not show: the steep bass roll-off of a real phone mic, and a real phone's 50–60 Hz motion sensor.
 
 ## Accomplishments I'm proud of
 - A complete vibration-analysis pipeline running on a phone, offline, with no runtime libraries.
@@ -127,7 +141,10 @@ instructions. [Where they got stuck and what I changed.]"
 ## What I learned
 - How much a simulator catches before the first field test, and what it can't: real rooms,
   real phones and real distances.
-- ⚠ FILL: one thing the real tests taught you.
+- A confident wrong answer is worse than no answer. After my first real test, Wobble would rather
+  say "no clear rotation found" than show a number it cannot back up.
+- Check the real hardware's numbers early: I designed contact mode for 100+ Hz motion sensors,
+  and my own phone gives 50–60 Hz.
 
 ## Limits
 Microphone readings depend on distance and background noise, which is why verdicts compare against
