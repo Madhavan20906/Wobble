@@ -194,6 +194,7 @@ export function renderMeasure(el: HTMLElement): void {
       h('button', { onclick: () => void runSynthDemo('healthy') }, glyph('play', 18), 'Synthetic: healthy table fan'),
       h('button', { onclick: () => void runSynthDemo('coin') }, glyph('play', 18), 'Synthetic: coin taped to one blade'),
       h('button', { onclick: () => void runSynthDemo('loose') }, glyph('play', 18), 'Synthetic: loose guard'),
+      h('button', { onclick: () => void runSynthDemo('slower') }, glyph('play', 18), 'Synthetic: same fan, lower speed'),
       h('button', { onclick: () => fileInput.click() }, glyph('file', 18), 'Analyze an audio file…'),
       fileInput,
     ),
@@ -801,7 +802,7 @@ async function demoMachine(): Promise<Machine> {
   return m;
 }
 
-async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose') {
+async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose' | 'slower') {
   if (abort) return toast('Stop the recording first.');
   const prevId = currentMachine()?.id;
   const m = await demoMachine();
@@ -815,7 +816,7 @@ async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose') {
   const samples = synthMachine({
     sampleRate: 48000,
     seconds: state.settings.seconds,
-    f0: 20.3 + (Math.random() - 0.5) * 0.1,
+    f0: (kind === 'slower' ? 15.8 : 20.3) + (Math.random() - 0.5) * 0.1,
     blades: 3,
     oneX: 0.15,
     imbalanceDb: kind === 'coin' ? 12 : 0,
@@ -825,7 +826,7 @@ async function runSynthDemo(kind: 'healthy' | 'coin' | 'loose') {
     noise: 0.004,
     seed,
   });
-  const label = kind === 'healthy' ? 'healthy table fan, 1218 RPM' : kind === 'coin' ? 'coin taped to one blade' : 'loose guard screw';
+  const label = kind === 'healthy' ? 'healthy table fan, 1218 RPM' : kind === 'coin' ? 'coin taped to one blade' : kind === 'slower' ? 'same fan, regulator turned down' : 'loose guard screw';
   if (kind === 'healthy' && !m.baselineId) {
     await finish({ audio: { samples, sampleRate: 48000 }, motion: null, source: 'demo', label, warnings: [] }, { machine: m });
     m.baselineId = state.reading!.id;
