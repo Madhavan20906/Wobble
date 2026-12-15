@@ -1,78 +1,154 @@
-# Devpost submission draft
+# Wobble: Devpost submission, ready to paste
 
-Fill every [bracket] with real results before submitting. Remove anything you did not test.
+Filled from what is real on Dec 14: the code, the synthetic test bench and the README.
+**⚠ FILL** marks a blank that needs your own words or your round 1 / round 2 readings.
+Delete any ⚠ line you cannot fill truthfully; do not leave brackets in the final text.
 
-**Title:** Wobble: a stethoscope for machines
-
-**Tagline:** Hold your phone next to anything that spins. Get its speed and what's wrong with it in 8 seconds.
-
-## Inspiration
-[One real story: the wobbling hostel fan, or the mechanic you met.] Mechanics diagnose by ear
-because vibration analyzers are priced for factories. Every phone already has the sensors.
-
-## What it does
-Wobble records 8 seconds of sound (or sound plus vibration, with the phone resting on the
-machine), finds the rotation speed, and compares the vibration pattern against a saved healthy
-baseline. It explains the result in plain words (healthy, unbalanced, loose, misaligned or possible
-bearing wear) in English, Tamil or Hindi, with the numbers underneath. It keeps a history per
-machine, makes a shareable report image, and its Motion Lens amplifies video so you can see
-which part is shaking.
-
-## How I built it
-A TypeScript web app that runs entirely on the phone, offline (PWA, no backend, no runtime
-libraries). Raw 48 kHz audio with the phone's voice filters turned off; a Welch-averaged 32k FFT;
-a harmonic comb search for the rotation frequency with 50 Hz mains-hum rejection (it estimates the
-actual grid frequency first) and a blade-pass check for fans; rule-based verdicts from standard
-vibration-analysis practice, compared against a baseline with distance correction. Contact mode
-runs the same search on the accelerometer and shows "confirmed by 2 sensors" when both agree.
-
-## How testing changed it
-- Synthetic test bench (simulated machines, before any field test): caught a 720 RPM motor read
-  as 5040 RPM and slow ceiling fans not detected at all; fixed both (worst synthetic error now 0.37 %).
-- Field: I tested on [N] machines against slow-motion ground truth and with [N] people who had
-  never seen it. [Failure 1 and fix.] [Failure 2 and fix.] Speed error went from [a] % in v1 to
-  [b] % in v2. [Paste the test log table.]
-
-## Challenges
-[Real ones only.]
-
-## What I'm proud of
-One coin taped to one fan blade is visible in the spectrum: [N] dB at 1×.
-
-## Limits
-Microphone readings depend on distance and background noise, which is why verdicts compare to a
-baseline. Phone mics roll off below ~15–20 Hz. Contact mode is limited to half the accelerometer
-rate. Motion Lens can only show motion below half the camera frame rate.
-
-## What's next
-[e.g. trying it in [mechanic]'s shop for a week.]
-
-## Built with
-TypeScript, Vite, Web Audio API (AudioWorklet), DeviceMotion API, Canvas, IndexedDB, Service Worker.
-Tests: Vitest, Playwright.
-
-## Reused components and credits
-No runtime libraries; FFT and all signal processing written for this project. Dev tools: Vite,
-TypeScript, Vitest, Playwright. Methods: harmonic summation pitch estimation (Hermes 1988),
-Eulerian video magnification (Wu et al. 2012). Code written with AI assistance (Claude Code)
-during the event.
-
-## Team
-Madhavan P, solo: design, signal processing, app, testing, video.
-
-## Links
-Live app: https://madhavan20906.github.io/Wobble/ · GitHub: https://github.com/Madhavan20906/Wobble · Video: [URL]
+Event page requirements this covers: description of the problem; demo or walkthrough (video);
+what you built and tested; project links; credits for reused tools and assets; each member's
+contribution. Deadline: Dec 15 11:45 PM EST = **Wed Dec 16, 10:15 AM IST**.
 
 ---
 
-# Demo video script (2:50)
+## Project name
+Wobble: a stethoscope for machines
 
-| Time | On screen | Voice-over |
-|---|---|---|
-| 0:00–0:12 | A ceiling fan wobbling; someone listening to it | "Every fan and motor mechanic diagnoses by ear. I turned a phone into the ear." |
-| 0:12–0:30 | The user you tested with | Who they are, what they check daily, why a real analyzer is out of reach |
-| 0:30–1:05 | Open the URL, hold to the table fan, RPM appears; slow-mo ground truth beside it | "Wobble says [X] RPM. The slow-motion count says [Y]." |
-| 1:05–1:40 | Tape a coin to one blade, check again, verdict flips; remove coin, healthy again (one take) | "One coin. The 1× peak jumps [N] dB and Wobble says the blade is heavier on one side." |
-| 1:40–2:00 | Motion Lens loop, or contact mode "confirmed by 2 sensors" | The "see the invisible shake" moment |
-| 2:00–2:35 | Test log v1 vs v2; the A/B switch on a real recording | "My first test went wrong: [real failure]. I changed [fix]. Error went from [a] to [b]." |
-| 2:35–2:50 | Spectrum, credits card | What's next, "built solo", tools reused, AI assistance |
+## Elevator pitch (short tagline field)
+Hold your phone next to anything that spins. Wobble tells you its speed and what's wrong with it in 8 seconds, offline, with no sensors to buy.
+
+## Built with (tags)
+typescript, vite, web-audio-api, audioworklet, devicemotion, canvas, indexeddb, service-worker, pwa, vitest, playwright, github-pages
+
+## Try it out (links)
+- https://madhavan20906.github.io/Wobble/
+- https://github.com/Madhavan20906/Wobble
+
+## Video demo link
+⚠ FILL: YouTube link (Unlisted or Public; open it in a private window to check)
+
+## Image gallery
+Already in the repo, ready to upload: `docs/gallery/` (01-listening, 02-healthy, 03-coin-imbalance,
+04-job-card, 05-logbook, 08-tamil) and `docs/gallery/thumbnail-640x360.png` as the thumbnail.
+These come from simulated signals; caption them "Synthetic demo" until you add real screenshots.
+A phone screenshot of your real fan reading is the best first image once you have it.
+
+---
+
+## About the project (paste into the story field)
+
+## Inspiration
+⚠ FILL: one real story in 2–3 sentences (the wobbling hostel fan, a mechanic you know, the lab motor).
+
+Fan and motor mechanics diagnose by ear and by feel, because vibration analyzers are priced for
+factories, not for a small repair shop or a hostel. Every phone already has a 48 kHz microphone,
+a camera and an accelerometer. I wanted to see how far those could go.
+
+## What it does
+Wobble is a phone web app. Hold the phone next to a fan, motor or grinder for 8 seconds, or lay it
+on the machine's body, and Wobble:
+
+- finds the **rotation speed in RPM** and shows a live spectrum with the rotation peak, its
+  harmonics, the fan's blade-pass tone and mains hum labelled;
+- compares the vibration pattern with a **saved healthy baseline** for that machine, so it says
+  "1× vibration up 9 dB since Monday" instead of guessing from absolute levels;
+- explains the result in plain words (healthy, heavier on one side, something is loose, shaft
+  misaligned, or possible bearing wear) in **English, Tamil or Hindi**, with the numbers underneath;
+- keeps a **history per machine** and makes a **shareable report card** a mechanic can send to a
+  customer;
+- **Contact mode**: the accelerometer runs the same analysis and shows "confirmed by 2 sensors"
+  when it agrees with the microphone;
+- **Motion Lens**: records 6 s of video and magnifies the invisible shake so you can see which part moves;
+- a built-in **test log** with ground-truth entry and error %, and a **demo mode** (always labelled
+  SYNTHETIC) for judges on a laptop.
+
+It works offline as an installable PWA. There is no backend; everything runs on the phone.
+
+## How I built it
+A TypeScript app built with Vite, with no runtime libraries: the FFT, signal processing, charts,
+storage and WAV encoder are written for this project.
+
+1. **Capture:** raw 48 kHz audio through an AudioWorklet, with the phone's echo cancellation,
+   noise suppression and auto gain switched off (they erase the steady tones a motor makes).
+   Wobble checks the browser's actual settings and warns if they stay on.
+2. **Spectrum:** Welch-averaged 32,768-point FFT (Hann window, 50 % overlap, about 1.46 Hz bins),
+   with a running 20th-percentile noise floor.
+3. **Mains rejection:** estimates the real grid frequency from the 50/100/150 Hz peaks and
+   excludes them, so electrical hum is never mistaken for rotation.
+4. **Rotation search:** a harmonic comb over the machine's speed range, with decaying weights
+   over 16 harmonics and a penalty for energy between harmonics, which stops 2× and ½× errors.
+   For fans, a blade-pass check decides whether the strongest tone is rotation or blades × rotation.
+5. **Verdicts:** standard vibration-analysis rules of thumb (1× up: imbalance; 2× dominant:
+   misalignment; many harmonics or half-orders up: looseness; 2–10 kHz energy and kurtosis up:
+   bearing wear), measured as changes against the baseline after correcting for the change in
+   noise floor, so holding the phone at a different distance doesn't look like a fault.
+6. **Contact mode:** DeviceMotion samples, rate measured at runtime, resampled and run through the same search.
+7. **Motion Lens:** linear Eulerian video magnification at 192×144, with a temporal band-pass
+   around the target frequency.
+
+Every push runs the unit tests and the build on GitHub Actions before deploying to GitHub Pages.
+
+## How testing changed it
+**Simulated test bench (before any field test).** I built a physics-style simulator of fans,
+induction motors and mixer grinders (harmonics, blade pass, 50 Hz hum with harmonics, noise,
+speed wander) and swept 45 runs from 180 to 20,000 RPM. It caught two real bugs:
+
+- A 720 RPM motor read as **5040 RPM**. Averaging the comb score over a fixed band favoured
+  too-high candidates when a machine's harmonics stop early. Fix: decaying harmonic weights.
+- Slow ceiling fans (180 RPM) were **not found at all**: a running-median noise floor sat on top
+  of the densely packed harmonics. Fix: a 20th-percentile floor and progressive refinement.
+
+After both fixes the worst simulated error is **0.37 %**. Each fix also has an on/off switch in
+the app, so anyone can re-analyze the same recording with it disabled and see what it does.
+
+**Real machines.** ⚠ FILL after round 1: "I tested on [N] machines (ceiling fan at 3 speeds,
+table fan, mixer grinder, washing machine, …) against slow-motion ground truth (240 fps,
+RPM = 60 × fps ÷ frames per turn). [What went wrong first and what I changed.] Speed error went
+from [a] % in v1 to [b] % in v2. A coin taped to one blade raised the 1× peak by [N] dB."
+
+⚠ FILL after round 2 (or delete): "[N] people who had never seen it tried it with no
+instructions. [Where they got stuck and what I changed.]"
+
+⚠ FILL: paste the test log table exported from the app (Test log → Export Markdown).
+
+## Challenges I ran into
+- Phone browsers are built for voice calls, so their audio filters strip out exactly the steady
+  tones a machine makes. I had to turn them off and verify they stayed off.
+- Phone microphones barely hear below 15–20 Hz, but a ceiling fan turns at 3–6 times a second. Wobble
+  measures slow machines through their harmonics and blade-pass tone instead of the rotation tone itself.
+- Indian mains hum sits at 50 Hz, right where a 3000 RPM motor would be. Telling electrical hum
+  from rotation needed its own step.
+- ⚠ FILL: anything that went wrong in real tests.
+
+## Accomplishments I'm proud of
+- A complete vibration-analysis pipeline running on a phone, offline, with no runtime libraries.
+- Verdicts a non-expert can read, in three languages, with the evidence one tap away.
+- ⚠ FILL after round 1: "One coin taped to one fan blade shows up in the spectrum: [N] dB at 1×."
+
+## What I learned
+- How much a simulator catches before the first field test, and what it can't: real rooms,
+  real phones and real distances.
+- ⚠ FILL: one thing the real tests taught you.
+
+## Limits
+Microphone readings depend on distance and background noise, which is why verdicts compare against
+a baseline. Some browsers keep voice processing on; Chrome on Android is the reference. Contact
+mode can only see rotation up to half the accelerometer rate (about 3000 RPM at 100 Hz). Motion
+Lens can only show motion below half the camera frame rate. Verdicts are rules of thumb, not a
+certified diagnosis.
+
+## What's next
+- ⚠ FILL or keep: a week with [a mechanic or the college workshop] on their own machines.
+- Real healthy and faulty recordings in demo mode, so judges on a laptop hear real machines.
+- Native-speaker review of the Tamil and Hindi text.
+
+## Reused tools, assets and credits
+- No runtime libraries. FFT, signal processing, storage wrapper, charts and WAV encoder written for this project.
+- Dev tools: Vite, TypeScript, Vitest, Playwright.
+- Fonts (SIL Open Font License, self-hosted): Big Shoulders Display, IBM Plex Sans and Mono, Noto Sans Tamil and Devanagari.
+- Icon and interface glyphs drawn for this project.
+- Methods: harmonic summation pitch estimation (Hermes, 1988); Eulerian video magnification
+  (Wu et al., SIGGRAPH 2012); standard vibration-analysis rules of thumb.
+- AI assistance: code and documentation written with help from Claude Code, during the event.
+
+## Team
+Madhavan P, solo: design, signal processing, app, testing and video.

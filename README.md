@@ -9,7 +9,7 @@ and it works offline.
 
 - **Live app:** https://madhavan20906.github.io/Wobble/ (deployed by GitHub Actions, see *Deploy*)
 - **Code:** https://github.com/Madhavan20906/Wobble
-- **Demo video:** _add link_
+- **Demo video:** _add link_ (script: [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md))
 - Built for the Silicon Valley Buildathon (Nov 8 – Dec 15, 2026). Solo project.
 
 | First check | Coin on one blade | Shareable report |
