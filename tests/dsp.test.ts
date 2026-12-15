@@ -4,7 +4,8 @@ import { welch, peakNear } from '../src/dsp/spectrum';
 import { synthMachine, synthMotion } from '../src/dsp/synth';
 import { analyze, analyzeMic } from '../src/dsp/analyze';
 import { diagnose } from '../src/dsp/verdict';
-import { computeSlip } from '../src/dsp/rpm';
+import { computeSlip, detectRpm } from '../src/dsp/rpm';
+import { rng } from '../src/dsp/synth';
 import { measuredRate } from '../src/dsp/accel';
 import type { MachineInfo } from '../src/dsp/analyze';
 
@@ -143,5 +144,47 @@ describe('slip', () => {
     const s = computeSlip(1440, 50)!;
     expect(s.poles).toBe(4);
     expect(s.slipPct).toBeCloseTo(4, 5);
+  });
+});
+
+// A phone mic's steep bass cut-off: airflow noise rising from about -70 dB at
+// 15 Hz to -24 dB by 90 Hz, with broad ripple a few bins wide and no fan tone
+// at all. The running-percentile floor lags behind the slope, so ripple used
+// to look like peaks 15-20 dB above the floor and the comb read a confident
+// speed from nothing (one user's 3-blade table fan read 141 RPM this way).
+function slopeSpectrum(seed: number) {
+  const sampleRate = 48000;
+  const nfft = 32768;
+  const binHz = sampleRate / nfft;
+  const n = nfft / 2 + 1;
+  const db = new Float64Array(n);
+  const power = new Float64Array(n);
+  const r = rng(seed);
+  const knots: [number, number][] = [[0, -75], [15, -70], [30, -64], [50, -40], [90, -24], [24000, -26]];
+  let ripple = 0;
+  for (let i = 0; i < n; i++) {
+    const f = i * binHz;
+    let j = 0;
+    while (knots[j + 1][0] < f) j++;
+    const [f1, d1] = knots[j];
+    const [f2, d2] = knots[j + 1];
+    ripple = 0.7 * ripple + 0.3 * (r() - 0.5) * 9;
+    db[i] = d1 + ((d2 - d1) * (f - f1)) / (f2 - f1) + ripple;
+    power[i] = 10 ** (db[i] / 10);
+  }
+  return { db, power, binHz, sampleRate, nfft, segments: 22 };
+}
+
+describe('mic bass slope', () => {
+  it('reads no fan speed from ripple on a steep bass cut-off', () => {
+    const readings: string[] = [];
+    for (let seed = 1; seed <= 20; seed++) {
+      const res = detectRpm(slopeSpectrum(seed), {
+        mainsHz: 50, mainsRejection: true, blades: 3, bladeCheck: true,
+        fmin: 1, fmax: 45, maxHarmonicHz: 1500, minHz: 15, prominence: true,
+      });
+      if (res.quality !== 'none') readings.push(`seed ${seed}: ${res.rpm.toFixed(0)} RPM ${res.quality}`);
+    }
+    expect(readings).toEqual([]);
   });
 });

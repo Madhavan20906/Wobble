@@ -46,6 +46,7 @@ export function analyzeMic(samples: Float32Array, sampleRate: number, m: Machine
     blades: m.type === 'fan' ? m.blades : undefined,
     bladeCheck: s.bladeCheck,
     minHz: MIC_MIN_HZ,
+    prominence: true,
     floor,
   });
   const features = rpm.found

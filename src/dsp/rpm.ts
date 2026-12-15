@@ -32,6 +32,8 @@ export interface RpmOptions {
   minHz?: number;
   /** Minimum harmonics a candidate needs (default 2; 1 for the low-rate accelerometer). */
   minHarmonics?: number;
+  /** Require each peak to stand 6 dB above its shoulders (microphone spectra with a steep bass cut-off). */
+  prominence?: boolean;
   /** Precomputed floor, if the caller already has one. */
   floor?: Float64Array;
 }
@@ -86,6 +88,8 @@ class Ctx {
   readonly reject: boolean;
   readonly minHz: number;
   minHarmonics = 2;
+  /** Require tones to stand out from their shoulders (microphone spectra). */
+  prominence = false;
 
   constructor(spec: Spectrum, floor: Float64Array, mains: number, tol: number, reject: boolean, minHz: number) {
     this.spec = spec;
@@ -120,6 +124,11 @@ class Ctx {
       if (db[i] >= db[i - 1] && db[i] > db[i + 1]) {
         let snr = db[i] - this.floor[i];
         if (snr < 8) continue;
+        // A tone must also stand out from its own shoulders (3 bins out,
+        // just past the Hann main lobe). On a steep slope, such as a phone
+        // mic's bass cut-off, the percentile floor lags behind the curve and
+        // ripples would otherwise pass as 15–20 dB "peaks".
+        if (this.prominence && i >= 5 && i + 4 < db.length && db[i] - Math.max(db[i - 3], db[i + 3]) < 6) continue;
         snr = Math.min(60, snr);
         let freq = i * binHz;
         const den = db[i - 1] - 2 * db[i] + db[i + 1];
@@ -289,6 +298,7 @@ export function detectRpm(spec: Spectrum, opts: RpmOptions): RpmResult {
   const maxHz = Math.min(opts.maxHarmonicHz, nyq);
   ctx.maxTableHz = maxHz * 1.05;
   ctx.minHarmonics = opts.minHarmonics ?? 2;
+  ctx.prominence = !!opts.prominence;
   const B = opts.blades && opts.blades > 1 ? Math.round(opts.blades) : 0;
 
   let f0: number;
@@ -296,7 +306,11 @@ export function detectRpm(spec: Spectrum, opts: RpmOptions): RpmResult {
   let fromBladePass = false;
 
   if (B && opts.bladeCheck) {
-    const lo = opts.fmin;
+    // On microphone spectra a blade-pass comb with teeth closer than 4 bins
+    // (~5.9 Hz, below any real fan's blade-pass) cannot be resolved: nothing
+    // lands half- or third-way between its teeth to penalise it, so it scores
+    // on whatever peaks happen to fall inside its overlapping windows.
+    const lo = ctx.prominence ? Math.max(opts.fmin, 4 * spec.binHz) : opts.fmin;
     const hi = Math.min(opts.fmax * B, nyq / 2);
     const g = searchComb(ctx, lo, hi, maxHz);
     score = g.score;
