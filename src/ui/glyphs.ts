@@ -55,7 +55,7 @@ export function glyph(name: GlyphName, size = 24, label?: string): SVGSVGElement
 export type MarkKind = 'ok' | 'fault' | 'none';
 
 export function markKind(v: VerdictKey): MarkKind {
-  return v === 'healthy' ? 'ok' : v === 'no-baseline' || v === 'no-signal' ? 'none' : 'fault';
+  return v === 'healthy' ? 'ok' : v === 'no-baseline' || v === 'no-signal' || v === 'speed-changed' ? 'none' : 'fault';
 }
 
 const MARKS: Record<MarkKind, string> = {

@@ -18,11 +18,16 @@ loosened base or guard screw (looseness).
 
 | # | Version | Machine and condition | Ground truth RPM | Wobble RPM | Error | Verdict correct? | What I changed next |
 |---|---|---|---|---|---|---|---|
-| 1 | v1 | 3-blade table fan, Near (mic) mode, phone standing on my bed next to the fan | not measured | 141, shown as "clear signal" | far too low (a table fan turns roughly 900–1400 RPM) | no | Found why: a phone mic's bass falls away steeply below ~60 Hz, and ordinary ripple on that slope passed as 15–20 dB peaks. Mic peaks must now stand 6 dB above their own shoulders, and blade-pass combs under ~5.9 Hz are no longer tried. New test: a noise-only steep-slope spectrum gives no reading (before: 6 readings in 20 seeds). Commit 394d04a |
-| 2 | v1 | same table fan, Contact mode, same spot | not measured | about half the true speed (exact reading not noted) | about −50 % | no | Found why: my phone delivers motion events at only 50–60 Hz, so the fan's 1× (≈16.6 Hz at 1000 RPM) is the only harmonic the accelerometer sees, and the search stopped at half the sampling limit, so only the half-speed answer was possible. It now searches up to the limit when one harmonic is allowed. Simulated sweep: 90 of 360 cases wrong before, 0 after. Commit 5f2e241 |
-| 3 | v2 | same fan, same spot, Near mode (re-test after both fixes) | ⚠ to do | ⚠ to do | | | |
-| 4 | v2 | same fan, Contact mode with the phone on the fan's base (not the bed) | ⚠ to do | ⚠ to do | | | |
-| 5 | v2 | same fan, healthy → save baseline → coin on one blade → coin removed | | ⚠ to do | | ⚠ to do | |
+| 1 | v1 | 3-blade **ceiling** fan (my room fan; I first logged it as a table fan by mistake), Near (mic) mode, phone standing on my bed under it | not measured | 141, shown as "clear signal" | unknown: a ceiling fan turns about 150–400 RPM, so 141 may be right on a low step | not judged | I assumed 141 was wrong and found a real weakness while looking: a phone mic's bass falls away steeply below ~60 Hz, and ripple on that slope can pass as 15–20 dB peaks. Mic peaks must now stand 6 dB above their own shoulders. New test: noise-only steep-slope spectrum gives no reading (before: 6 readings in 20 seeds). Commit 394d04a |
+| 2 | v1 | same ceiling fan, Contact mode, same spot | not measured | about half of what I expected (exact reading not noted) | unknown | not judged | Found a real bug while looking: my phone delivers motion events at only 50–60 Hz, and the search stopped at half the sampling limit, so a table fan's 1× could only ever read at half speed. It now searches up to the limit. Simulated sweep: 90 of 360 cases wrong before, 0 after. Commit 5f2e241 |
+| 3 | v2 | same ceiling fan, Near (mic) mode | not measured | no reading ("No signal"), every try | — | — | Expected: the rotation (2–7 Hz) and blade pass (7–20 Hz) are below what a phone mic hears. Wobble says so instead of guessing. |
+| 4 | v2 | same ceiling fan, Contact mode, phone under the fan (regulator step not noted) | not measured | 439, "weak signal"; verdict Healthy vs baseline | — | plausible | Within the range of a ceiling fan on a high step. |
+| 5 | v2 | same ceiling fan, Contact mode, regulator step 3 | not measured | 185, "clear signal"; verdict **Loose** (1× +10.7 dB) | — | **no**: nothing was changed on the fan | False alarm: the baseline was saved at a different speed, and vibration levels change with speed. Fix: a check more than 12 % away from the baseline speed is no longer judged; Wobble says "Different speed from the baseline" and asks to set the same speed. |
+| 6 | v2 | same ceiling fan, Contact mode, step 2 | not measured | 207, "clear signal" | — | — | |
+| 7 | v2 | same ceiling fan, Contact mode, step 3 again | not measured | 265, "clear signal" | — | — | Step 3 read 185 in row 5 and 265 here. A ceiling fan takes up to a minute to settle after a step change, and I did not note how long I waited, so this pair is inconclusive. Steps 2 → 3 (207 → 265) went the right way. |
+
+Not done for lack of time: a slow-motion ground-truth count, and the coin and loose-screw tests on a
+real fan. Those verdicts are shown only in synthetic demo mode, labelled as synthetic.
 
 ## Round 2: real users (v2)
 

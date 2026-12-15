@@ -100,27 +100,35 @@ speed wander) and swept 45 runs from 180 to 20,000 RPM. It caught two real bugs:
 After both fixes the worst simulated error is **0.37 %**. Each fix also has an on/off switch in
 the app, so anyone can re-analyze the same recording with it disabled and see what it does.
 
-**Real machines.** My first real test (v1) was my 3-blade table fan, with the phone standing on
-my bed next to it. Both modes failed, and both failures changed the app:
+**Real machines.** All my real tests were on my 3-blade ceiling fan, with my own phone under it.
+No slow-motion count was taken, so none of these numbers has a ground truth.
 
-- **Near (mic) mode read 141 RPM and called it a "clear signal".** A table fan turns roughly
-  900–1400 RPM. The cause: a phone microphone's bass falls away steeply below about 60 Hz, and
-  ordinary ripple on that slope passed as 15–20 dB peaks. The fix: a peak must now stand 6 dB
-  above its own shoulders, and comb spacings too fine to resolve are no longer tried. A new test
-  feeds pure noise with that slope and expects no reading (before the fix: 6 readings in 20 runs).
-- **Contact mode read about half the true speed.** My phone delivers motion events at only
-  50–60 Hz, not the 100+ Hz I had designed for, so the fan's rotation tone is the only harmonic
-  the accelerometer can see, and the search stopped too early to reach it. The fix: search up to
-  the sensor's limit when one harmonic is enough. Simulated check: 90 of 360 cases wrong before,
-  0 after.
+- **v1, Near (mic) mode: 141 RPM, "clear signal".** At first I thought it was a table fan and that
+  141 was wrong. It is a ceiling fan, which turns about 150–400 RPM, so it may have been right.
+  Looking for the "bug" still found a real one: a phone mic's bass falls away steeply below
+  about 60 Hz, and ripple on that slope could pass as 15–20 dB peaks. A peak must now stand 6 dB
+  above its own shoulders. A new test feeds pure noise with that slope and expects no reading
+  (before the fix: 6 readings in 20 runs).
+- **v1, Contact mode: a real bug.** My phone delivers motion events at only 50–60 Hz, not the
+  100+ Hz I had designed for, and the search stopped too early, so a table fan could only read at
+  half speed. It now searches up to the sensor's limit. Simulated check: 90 of 360 cases wrong
+  before, 0 after.
+- **v2, Near mode: "No signal" every time.** Correct behaviour: a ceiling fan's rotation and blade
+  pass are below what a phone mic hears, and Wobble says so instead of guessing.
+- **v2, Contact mode: 207 RPM at regulator step 2 and 265 RPM at step 3**, both "clear signal",
+  and 439 RPM ("weak") on a higher step. The speed went up with the regulator. One earlier step-3
+  check read 185 RPM; a ceiling fan needs up to a minute to settle after a step change, and I
+  didn't time it.
+- **v2, a false alarm.** One check said "Loose" with nothing changed on the fan, because the
+  baseline had been saved at a different speed. Vibration grows with speed, so that comparison
+  meant nothing. Now Wobble refuses to judge a check more than 12 % away from the baseline speed
+  and asks for the same speed.
 
-⚠ FILL after the v2 re-test: "On the same fan, v2 reads [X] RPM (slow-motion count: [Y] RPM).
-A coin taped to one blade raised the 1× peak by [N] dB and the verdict changed to imbalance."
+I did not get to the coin and loose-screw tests on a real fan before the deadline. Those verdicts
+are shown in demo mode on synthetic signals, labelled as synthetic everywhere they appear.
 
-⚠ FILL after round 2 (or delete): "[N] people who had never seen it tried it with no
-instructions. [Where they got stuck and what I changed.]"
-
-⚠ FILL: paste the test log table exported from the app (Test log → Export Markdown).
+The full log, every run with what I changed after it:
+https://github.com/Madhavan20906/Wobble/blob/main/docs/TEST_LOG.md
 
 ## Challenges I ran into
 - Phone browsers are built for voice calls, so their audio filters strip out exactly the steady
@@ -129,14 +137,13 @@ instructions. [Where they got stuck and what I changed.]"
   measures slow machines through their harmonics and blade-pass tone instead of the rotation tone itself.
 - Indian mains hum sits at 50 Hz, right where a 3000 RPM motor would be. Telling electrical hum
   from rotation needed its own step.
-- My first real test failed in both modes: the mic read a table fan at 141 RPM with full
-  confidence, and contact mode read it at half speed. Both causes were things the simulator could
-  not show: the steep bass roll-off of a real phone mic, and a real phone's 50–60 Hz motion sensor.
+- Real tests turned up things the simulator could not show: the steep bass roll-off of a real
+  phone mic, a real phone's 50–60 Hz motion sensor, and a "Loose" false alarm that came from
+  comparing the fan against a baseline saved at a different speed.
 
 ## Accomplishments I'm proud of
 - A complete vibration-analysis pipeline running on a phone, offline, with no runtime libraries.
 - Verdicts a non-expert can read, in three languages, with the evidence one tap away.
-- ⚠ FILL after round 1: "One coin taped to one fan blade shows up in the spectrum: [N] dB at 1×."
 
 ## What I learned
 - How much a simulator catches before the first field test, and what it can't: real rooms,
@@ -145,16 +152,19 @@ instructions. [Where they got stuck and what I changed.]"
   say "no clear rotation found" than show a number it cannot back up.
 - Check the real hardware's numbers early: I designed contact mode for 100+ Hz motion sensors,
   and my own phone gives 50–60 Hz.
+- Write down what you test: I logged my ceiling fan as a table fan and chased the wrong "bug".
 
 ## Limits
 Microphone readings depend on distance and background noise, which is why verdicts compare against
-a baseline. Some browsers keep voice processing on; Chrome on Android is the reference. Contact
+a baseline, at the same speed. A phone mic cannot hear a ceiling fan's slow rotation, so use
+contact mode for those. Some browsers keep voice processing on; Chrome on Android is the reference. Contact
 mode can only see rotation up to half the accelerometer rate (about 3000 RPM at 100 Hz). Motion
 Lens can only show motion below half the camera frame rate. Verdicts are rules of thumb, not a
 certified diagnosis.
 
 ## What's next
-- ⚠ FILL or keep: a week with [a mechanic or the college workshop] on their own machines.
+- Ground-truth tests with a slow-motion count, and the coin and loose-screw tests on real fans.
+- A week with a mechanic or the college workshop on their own machines.
 - Real healthy and faulty recordings in demo mode, so judges on a laptop hear real machines.
 - Native-speaker review of the Tamil and Hindi text.
 

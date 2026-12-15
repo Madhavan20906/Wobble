@@ -59,6 +59,7 @@ export const STAMP: Record<VerdictKey, string> = {
   bearing: 'Bearing: check',
   'no-baseline': 'No baseline',
   'no-signal': 'No signal',
+  'speed-changed': 'Speed changed',
 };
 
 const TYPE_LABEL: Record<MachineType, string> = { fan: 'Fan', motor: 'Motor', grinder: 'Mixer grinder', other: 'Other' };
@@ -491,7 +492,7 @@ export async function finish(cap: LastCapture, opts: { machine?: Machine; keepRe
   const useMic = !!a.mic?.rpm.found || !a.acc?.rpm.found;
   const cur = useMic ? a.mic?.features ?? null : a.acc?.features ?? null;
   const baseF = base ? (useMic ? base.features : base.accFeatures) : null;
-  const v = diagnose(cur, base ? baseF : null, { threshold: state.settings.threshold, found: !!a.best?.found });
+  const v = diagnose(cur, base ? baseF : null, { threshold: state.settings.threshold, found: !!a.best?.found, rpm: a.best?.found ? a.best.rpm : null, baseRpm: baseRpm });
   state.verdict = v;
   const spec = a.mic?.spec ?? a.acc?.spec ?? null;
   const reading: Reading = {
@@ -553,7 +554,7 @@ function buildTag(v: Verdict, m: Machine | null, r: Reading, base: Reading | nul
     h('h2', { id: 'verdict-title' }, t(`v.${v.key}.title`, vars)),
     h('p', {}, t(`v.${v.key}.body`, vars)),
     lang !== 'en' ? h('p', { class: 'en-sub', lang: 'en' }, t(`v.${v.key}.title`, vars, 'en')) : null,
-    disagrees(r, base) ? h('p', { class: 'disagree' }, mark('fault', 16), `Speed ${Math.round(r.rpm!)} RPM is far from the baseline's ${Math.round(base!.rpm!)} RPM. It may have locked onto a different peak: check again before acting.`) : null,
+    v.key !== 'speed-changed' && disagrees(r, base) ? h('p', { class: 'disagree' }, mark('fault', 16), `Speed ${Math.round(r.rpm!)} RPM is far from the baseline's ${Math.round(base!.rpm!)} RPM. It may have locked onto a different peak: check again before acting.`) : null,
     m?.type === 'fan' && !m.fanKind ? h('p', { class: 'disagree' }, mark('fault', 16), 'Kind of fan not set, so Wobble searches a wide speed range and can lock onto the wrong peak. Set it in Machines → Edit (table, ceiling or exhaust) for a more reliable reading.') : null,
     v.findings.length > 1 && !neutral ? h('p', { class: 'also' }, 'Also: ' + v.findings.slice(1).map((k) => t(`v.${k}.title`, vars)).join(' · ')) : null,
     v.key === 'no-baseline' && v.hints.length

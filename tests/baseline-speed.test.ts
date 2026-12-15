@@ -25,4 +25,10 @@ describe('speed anchored to the baseline', () => {
     expect(c.rpm.found).toBe(true);
     expect(Math.abs(c.rpm.f0 - 15.2)).toBeLessThan(0.3);
   });
+  it('a check at a different speed from the baseline is not judged', () => {
+    const c = gen(7, { imbalanceDb: 12 }, fan);
+    const T = { threshold: 6, found: true };
+    expect(diagnose(c.features, base.features, { ...T, rpm: 185, baseRpm: 265 }).key).toBe('speed-changed');
+    expect(diagnose(c.features, base.features, { ...T, rpm: 1218, baseRpm: 1225 }).key).toBe('imbalance');
+  });
 });

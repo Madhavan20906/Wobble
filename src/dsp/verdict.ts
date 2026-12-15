@@ -20,7 +20,8 @@ export type VerdictKey =
   | 'looseness'
   | 'bearing'
   | 'no-baseline'
-  | 'no-signal';
+  | 'no-signal'
+  | 'speed-changed';
 
 export interface Verdict {
   key: VerdictKey;
@@ -40,6 +41,9 @@ export interface Verdict {
   /** Absolute-reading hints when there is no baseline. */
   hints: { key: 'two-x-dominant' | 'many-harmonics' | 'spiky' | 'half-orders'; value: number }[];
 }
+
+/** Largest speed difference from the baseline that still allows a comparison. */
+export const SPEED_TOLERANCE = 0.12;
 
 const HARMONIC_ORDERS = ['3', '4', '5', '6', '7', '8', '9', '10'];
 const HALF_ORDERS = ['0.5', '1.5', '2.5'];
@@ -83,7 +87,7 @@ export function absoluteHints(cur: Features): Verdict['hints'] {
 export function diagnose(
   cur: Features | null,
   base: Features | null,
-  opts: { threshold: number; found: boolean },
+  opts: { threshold: number; found: boolean; rpm?: number | null; baseRpm?: number | null },
 ): Verdict {
   const T = opts.threshold;
   if (!opts.found || !cur) return emptyVerdict('no-signal', T);
@@ -92,6 +96,9 @@ export function diagnose(
     v.hints = absoluteHints(cur);
     return v;
   }
+  // Vibration levels change with speed, so a baseline only means something at
+  // the same speed (a fan regulator step is a 15–30 % change).
+  if (opts.rpm && opts.baseRpm && Math.abs(opts.rpm / opts.baseRpm - 1) > SPEED_TOLERANCE) return emptyVerdict('speed-changed', T);
 
   let gain = cur.floorDb - base.floorDb;
   if (!Number.isFinite(gain)) gain = 0;

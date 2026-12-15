@@ -100,7 +100,7 @@ Code map: `src/dsp/` (FFT, spectrum, RPM, features, verdicts, accelerometer, syn
 
 ```bash
 npm install
-npm test          # 28 tests: FFT, RPM on 7 synthetic machines, failure-mode A/B tests,
+npm test          # 29 tests: FFT, RPM on 7 synthetic machines, failure-mode A/B tests,
                   # verdicts (imbalance, looseness, misalignment, bearing), accelerometer (50 and 60 Hz), slip,
                   # simulated phone sweep (room noise, wind, mic high-pass), speed anchored to baseline
 npm run bench     # synthetic accuracy sweep → docs/SYNTHETIC_BENCH.md
