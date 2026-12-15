@@ -26,6 +26,23 @@ loosened base or guard screw (looseness).
 | 6 | v2 | same ceiling fan, Contact mode, step 2 | not measured | 207, "clear signal" | — | — | |
 | 7 | v2 | same ceiling fan, Contact mode, step 3 again | not measured | 265, "clear signal" | — | — | Step 3 read 185 in row 5 and 265 here. A ceiling fan takes up to a minute to settle after a step change, and I did not note how long I waited, so this pair is inconclusive. Steps 2 → 3 (207 → 265) went the right way. |
 
+| 8 | v2 | same ceiling fan, Near (mic) mode, 8:23 PM | not measured | no reading ("No signal") | — | — | Same as row 3. |
+| 9 | v2 | same ceiling fan, Contact mode, **step 2**, 8:27 PM | not measured | **274**, "clear signal" | — | — | |
+| 10 | v2 | same ceiling fan, Contact mode, **step 3**, 8:24 PM | not measured | **376**, "weak signal"; verdict Healthy vs baseline | — | plausible | |
+| 11 | v2 | same ceiling fan, Contact mode, **step 4**, 8:23 PM | not measured | **426**, "weak signal" | — | — | |
+| 12 | v2 | same ceiling fan, Contact mode, **step 4**, 8:25 PM, two checks in a row | not measured | **421**, then **420**, both "clear signal" | — | — | Two checks 1 RPM apart: the reading repeats. |
+
+Rows 8–12 were screen-recorded. The speed rises with every regulator step:
+**step 2 → 274, step 3 → 376, step 4 → 420–426 RPM.** Rows 6–7 (207 and 265 at steps 2 and 3,
+taken about 20 minutes earlier) read lower; I did not time how long the fan had settled before
+those, so I trust the recorded set more.
+
+![Steps 2, 3 and 4: 274, 376 and 420 RPM](real-tests/ceiling-fan-steps-2-3-4.png)
+
+Frames from the recordings: [274](real-tests/v2-video-step2-274rpm.png) ·
+[376](real-tests/v2-video-step3-376rpm.png) · [426](real-tests/v2-video-step4-426rpm.png) ·
+[421](real-tests/v2-video-step4-421rpm.png) · [420](real-tests/v2-video-step4-420rpm.png)
+
 Phone screenshots of rows 4–7 (unedited): [439 RPM](real-tests/v2-contact-439rpm-weak-healthy.png) ·
 [185 RPM, false "Loose"](real-tests/v2-contact-step3-185rpm-false-loose.png) ·
 [207 RPM, step 2](real-tests/v2-contact-step2-207rpm.png) · [265 RPM, step 3](real-tests/v2-contact-step3-265rpm.png)

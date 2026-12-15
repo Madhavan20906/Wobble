@@ -115,10 +115,10 @@ No slow-motion count was taken, so none of these numbers has a ground truth.
   before, 0 after.
 - **v2, Near mode: "No signal" every time.** Correct behaviour: a ceiling fan's rotation and blade
   pass are below what a phone mic hears, and Wobble says so instead of guessing.
-- **v2, Contact mode: 207 RPM at regulator step 2 and 265 RPM at step 3**, both "clear signal",
-  and 439 RPM ("weak") on a higher step. The speed went up with the regulator. One earlier step-3
-  check read 185 RPM; a ceiling fan needs up to a minute to settle after a step change, and I
-  didn't time it.
+- **v2, Contact mode: the speed follows the regulator.** Screen-recorded, phone flat under the
+  fan: **step 2 → 274 RPM, step 3 → 376 RPM, step 4 → 420–426 RPM**. Two step-4 checks in a row
+  read 421 and 420. An earlier, untimed set read lower (207 at step 2, 265 at step 3): a ceiling
+  fan needs up to a minute to settle after a step change, and I hadn't waited for it.
 - **v2, a false alarm.** One check said "Loose" with nothing changed on the fan, because the
   baseline had been saved at a different speed. Vibration grows with speed, so that comparison
   meant nothing. Now Wobble refuses to judge a check more than 12 % away from the baseline speed
@@ -127,7 +127,8 @@ No slow-motion count was taken, so none of these numbers has a ground truth.
 I did not get to the coin and loose-screw tests on a real fan before the deadline. Those verdicts
 are shown in demo mode on synthetic signals, labelled as synthetic everywhere they appear.
 
-Phone screenshots of these readings are in the repo under `docs/real-tests/`.
+Phone screenshots and frames from the screen recordings are in the repo under `docs/real-tests/`
+(`ceiling-fan-steps-2-3-4.png` shows all three steps side by side; a good Devpost gallery image).
 
 The full log, every run with what I changed after it:
 https://github.com/Madhavan20906/Wobble/blob/main/docs/TEST_LOG.md
